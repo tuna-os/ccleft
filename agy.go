@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -16,11 +17,19 @@ import (
 //
 //	agy --print /usage --output-format json
 //
-// with HOME set to the source home (never the ccleft process's HOME), a
-// minimal explicit environment and a 90 s deadline (the CLI boots slowly;
-// Hive's 10 s deadline timed out routinely). The envelope's command.data
-// carries groups[].buckets[] with remaining_fraction and reset_time. The
-// request consumes no model turn (num_turns 0, total_tokens 0).
+// with a minimal explicit environment and a 90 s deadline (the CLI boots
+// slowly; Hive's 10 s deadline timed out routinely). The envelope's
+// command.data carries groups[].buckets[] with remaining_fraction and
+// reset_time. The request consumes no model turn (num_turns 0, total_tokens 0).
+//
+// HOME is neither the ccleft process's home nor the source home. agy takes
+// more from its home than the login: it starts every MCP server listed in
+// .gemini/config/mcp_config.json as soon as it boots, before any login, and
+// reads hooks, plugins and settings from there too. The source home is written
+// by the agent, so agy run in it would run that agent's commands as ccleft,
+// which can read every other home. agy therefore runs in a home made for the
+// one run (see agyRunHome) that holds a link to the source's token file and
+// nothing else.
 
 func init() { register(Agy, impl{identify: agyIdentify, fetch: agyFetch}) }
 
@@ -93,7 +102,36 @@ func agyAccount(tokPath, home string) string {
 	return fingerprint(Agy, "home:"+filepath.Clean(home))
 }
 
-func agyEnv(src Source, bin string) []string {
+// agyRunHome makes the home agy runs in and returns it with the function that
+// removes it. The directory is new, readable by ccleft only, and holds one
+// entry: a link at the token path that points to the source's token file. The
+// token is linked, not copied, so ccleft never holds a second copy of a
+// credential, and a source home mounted read-only stays unwritten.
+func agyRunHome(src Source) (string, func(), error) {
+	tok, err := filepath.Abs(agyTokenPath(src))
+	if err != nil {
+		return "", nil, err
+	}
+	dir, err := os.MkdirTemp("", "ccleft-agy-")
+	if err != nil {
+		return "", nil, err
+	}
+	remove := func() { _ = os.RemoveAll(dir) }
+	link := agyTokenPath(Source{Home: dir})
+	if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
+		remove()
+		return "", nil, err
+	}
+	if err := os.Symlink(tok, link); err != nil {
+		remove()
+		return "", nil, err
+	}
+	return dir, remove, nil
+}
+
+// agyEnv is the environment of one agy run. home is the directory from
+// agyRunHome, never src.Home.
+func agyEnv(src Source, bin, home string) []string {
 	path := src.env("PATH")
 	if path == "" {
 		path = "/usr/local/bin:/usr/bin:/bin"
@@ -101,9 +139,11 @@ func agyEnv(src Source, bin string) []string {
 	if dir := filepath.Dir(bin); dir != "." && !strings.Contains(":"+path+":", ":"+dir+":") {
 		path = dir + ":" + path
 	}
-	env := []string{"HOME=" + src.Home, "PATH=" + path, "TERM=dumb", "NO_COLOR=1", "CI=1"}
+	env := []string{"HOME=" + home, "PATH=" + path, "TERM=dumb", "NO_COLOR=1", "CI=1"}
 	for k, v := range src.Env {
-		if k == "HOME" || k == "PATH" {
+		// The XDG directories of a source are in its home, and agy reads its
+		// own files under them, so they would lead it back there.
+		if k == "HOME" || k == "PATH" || strings.HasPrefix(k, "XDG_") {
 			continue
 		}
 		env = append(env, k+"="+v)
@@ -137,7 +177,14 @@ func agyFetch(ctx context.Context, p *Prober, src Source, c credential) Reading 
 	if run == nil {
 		run = defaultExec
 	}
-	out, err := run(ctx, agyEnv(src, resolved), resolved, "--print", "/usage", "--output-format", "json")
+	// No private home means no run: falling back to the source home would run
+	// what that home configures.
+	home, remove, err := agyRunHome(src)
+	if err != nil {
+		return fail(Agy, StateError, "scratch_home", fmt.Errorf("agy was not run: making a private home for it failed: %w", err))
+	}
+	defer remove()
+	out, err := run(ctx, agyEnv(src, resolved, home), resolved, "--print", "/usage", "--output-format", "json")
 	jsonPart := extractJSON(out)
 	if err != nil && jsonPart == nil {
 		if looksLikeLogin(out) {
