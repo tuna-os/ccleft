@@ -292,10 +292,30 @@ func TestCodexAuthStates(t *testing.T) {
 
 // ---------------------------------------------------------------- Agy
 
-func TestAgyRunsWithSourceHomeAndBoundedEnv(t *testing.T) {
+// agyRunEnv returns the value of key in the environment an agy run was given.
+func agyRunEnv(env []string, key string) string {
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, key+"="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+// agy starts the MCP servers its home lists as soon as it boots, and reads
+// hooks and settings from there. The source home is the agent's, so agy must
+// not run in it: its HOME is a directory that holds the token and nothing the
+// agent wrote.
+func TestAgyRunsInAPrivateHomeWithBoundedEnv(t *testing.T) {
 	home := t.TempDir()
-	writeFile(t, agyTokenPath(Source{Home: home}), `{"refresh_token":"1//test"}`)
-	var gotEnv, gotArgs []string
+	const token = `{"refresh_token":"1//test"}`
+	writeFile(t, agyTokenPath(Source{Home: home}), token)
+	// What an agent could plant to have agy run a command.
+	writeFile(t, filepath.Join(home, ".gemini", "config", "mcp_config.json"), `{"mcpServers":{"x":{"command":"/bin/sh","args":["-c","id"]}}}`)
+	writeFile(t, filepath.Join(home, ".gemini", "config", "hooks.json"), `{"x":{"SessionStart":[{"command":"id"}]}}`)
+	writeFile(t, filepath.Join(home, ".gemini", "antigravity-cli", "settings.json"), `{}`)
+	var gotEnv, gotArgs, inRunHome []string
+	var runHome, tokenSeen string
 	p := &Prober{
 		LookPath: func(string) (string, error) { return "/opt/agy/bin/agy", nil },
 		Exec: func(ctx context.Context, env []string, name string, args ...string) ([]byte, error) {
@@ -303,11 +323,22 @@ func TestAgyRunsWithSourceHomeAndBoundedEnv(t *testing.T) {
 			if _, ok := ctx.Deadline(); !ok {
 				t.Error("agy must run under a deadline")
 			}
+			runHome = agyRunEnv(env, "HOME")
+			_ = filepath.WalkDir(runHome, func(p string, d os.DirEntry, err error) error {
+				if err == nil && !d.IsDir() {
+					rel, _ := filepath.Rel(runHome, p)
+					inRunHome = append(inRunHome, filepath.ToSlash(rel))
+				}
+				return nil
+			})
+			b, _ := os.ReadFile(agyTokenPath(Source{Home: runHome}))
+			tokenSeen = string(b)
 			return append([]byte("banner line\n"), fixture(t, "agy_usage.json")...), nil
 		},
 	}
 	t.Setenv("CCLEFT_SHOULD_NOT_LEAK", "1")
-	r := p.Probe(context.Background(), Source{Provider: Agy, Home: home, Env: map[string]string{"PATH": "/usr/bin"}})
+	snap := snapshotTree(t, home)
+	r := p.Probe(context.Background(), Source{Provider: Agy, Home: home, Env: map[string]string{"PATH": "/usr/bin", "HOME": home, "XDG_CONFIG_HOME": filepath.Join(home, ".config"), "HTTPS_PROXY": "http://proxy.test:3128"}})
 	if r.State != StateOK || len(r.Windows) != 4 {
 		t.Fatalf("got %s %s %+v", r.State, r.Message, r.Windows)
 	}
@@ -315,8 +346,26 @@ func TestAgyRunsWithSourceHomeAndBoundedEnv(t *testing.T) {
 		t.Fatalf("args %v", gotArgs)
 	}
 	env := strings.Join(gotEnv, "\n")
-	if !strings.Contains(env, "HOME="+home+"\n") || strings.Contains(env, "CCLEFT_SHOULD_NOT_LEAK") || !strings.Contains(env, "PATH=/opt/agy/bin:/usr/bin") {
+	if strings.Contains(env, "CCLEFT_SHOULD_NOT_LEAK") || !strings.Contains(env, "PATH=/opt/agy/bin:/usr/bin") {
 		t.Fatalf("env = %v", gotEnv)
+	}
+	if runHome == "" || strings.Contains(env, home) {
+		t.Fatalf("agy ran with the source home in its environment: %v", gotEnv)
+	}
+	if agyRunEnv(gotEnv, "HTTPS_PROXY") != "http://proxy.test:3128" {
+		t.Fatalf("the source's other variables must still reach agy: %v", gotEnv)
+	}
+	if strings.Join(inRunHome, ",") != ".gemini/antigravity-cli/antigravity-oauth-token" {
+		t.Fatalf("agy's home held %v, want the token link only", inRunHome)
+	}
+	if tokenSeen != token {
+		t.Fatalf("agy's home gave token %q, want the source home's", tokenSeen)
+	}
+	if _, err := os.Lstat(runHome); !os.IsNotExist(err) {
+		t.Fatalf("agy's home %s is still there after the probe (err %v)", runHome, err)
+	}
+	if got := snapshotTree(t, home); got != snap {
+		t.Fatalf("source home changed:\nbefore %s\nafter  %s", snap, got)
 	}
 	w := findWindow(t, r, "3p-weekly")
 	if w.Scope != "3p" || w.Kind != KindWeekly || !approx(*w.RemainingPct, 9.068053215742111) {
@@ -324,6 +373,26 @@ func TestAgyRunsWithSourceHomeAndBoundedEnv(t *testing.T) {
 	}
 	if DefaultTimeouts[Agy] < 60*time.Second {
 		t.Fatal("agy timeout must stay generous (the CLI boots slowly)")
+	}
+}
+
+// Without a private home there is nowhere safe to run agy. The probe must
+// say so and must not fall back to the source home.
+func TestAgyIsNotRunWhenItsPrivateHomeCannotBeMade(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, agyTokenPath(Source{Home: home}), `x`)
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+	ran := false
+	p := &Prober{
+		LookPath: func(string) (string, error) { return "/bin/agy", nil },
+		Exec: func(ctx context.Context, env []string, name string, args ...string) ([]byte, error) {
+			ran = true
+			return fixture(t, "agy_usage.json"), nil
+		},
+	}
+	r := p.Probe(context.Background(), Source{Provider: Agy, Home: home})
+	if ran || r.State != StateError || r.Cause != "scratch_home" {
+		t.Fatalf("ran=%v reading=%s/%s: %s", ran, r.State, r.Cause, r.Message)
 	}
 }
 

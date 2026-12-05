@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -357,7 +358,7 @@ func TestRefusedTokenInFlightIsNotSharedWithOtherHomes(t *testing.T) {
 	}
 }
 
-// agy has no token to send: it runs with the home, so the token file is the
+// agy has no token to send: it reads the token file, so the file is the
 // credential.
 func TestAgyLoginPromptInOneHomeIsNotCachedForOtherHomes(t *testing.T) {
 	stale := agyTokenHome(t, func(m map[string]any) { m["token"] = map[string]any{"refresh_token": "1//revoked"} })
@@ -365,7 +366,10 @@ func TestAgyLoginPromptInOneHomeIsNotCachedForOtherHomes(t *testing.T) {
 	p := &Prober{
 		LookPath: func(string) (string, error) { return "/usr/local/bin/agy", nil },
 		Exec: func(ctx context.Context, env []string, name string, args ...string) ([]byte, error) {
-			if strings.Contains(strings.Join(env, "\n"), "HOME="+stale+"\n") {
+			// agy runs in a home of its own; the token it finds there says
+			// which source home the run is for.
+			tok, _ := os.ReadFile(agyTokenPath(Source{Home: agyRunEnv(env, "HOME")}))
+			if strings.Contains(string(tok), "1//revoked") {
 				return []byte("Please sign in to continue"), nil
 			}
 			return fixture(t, "agy_usage_1.2.10.json"), nil
