@@ -173,10 +173,6 @@ func agyFetch(ctx context.Context, p *Prober, src Source, c credential) Reading 
 	if err != nil {
 		return fail(Agy, StateError, "not_installed", fmt.Errorf("agy binary not found: %w", err))
 	}
-	run := p.Exec
-	if run == nil {
-		run = defaultExec
-	}
 	// No private home means no run: falling back to the source home would run
 	// what that home configures.
 	home, remove, err := agyRunHome(src)
@@ -184,6 +180,12 @@ func agyFetch(ctx context.Context, p *Prober, src Source, c credential) Reading 
 		return fail(Agy, StateError, "scratch_home", fmt.Errorf("agy was not run: making a private home for it failed: %w", err))
 	}
 	defer remove()
+	// The default runner also starts agy inside the private home, so nothing
+	// above the caller's working directory is read as agy configuration.
+	run := p.Exec
+	if run == nil {
+		run = execIn(home)
+	}
 	out, err := run(ctx, agyEnv(src, resolved, home), resolved, "--print", "/usage", "--output-format", "json")
 	jsonPart := extractJSON(out)
 	if err != nil && jsonPart == nil {
