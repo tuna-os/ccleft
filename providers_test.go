@@ -460,6 +460,59 @@ func TestUnsupportedProviders(t *testing.T) {
 	}
 }
 
+func TestGeminiOtherLogins(t *testing.T) {
+	// An API key: unsupported, and the account follows the key, not the home.
+	r := Probe(context.Background(), Source{Provider: Gemini, Env: map[string]string{"GEMINI_API_KEY": "gk-test"}})
+	if r.State != StateUnsupported || r.Cause != "api_key_login" || r.Account == "" {
+		t.Fatalf("gemini api key: %+v", r)
+	}
+	other := Probe(context.Background(), Source{Provider: Gemini, Env: map[string]string{"GOOGLE_API_KEY": "gk-other"}})
+	if other.Account == "" || other.Account == r.Account {
+		t.Fatalf("different keys must have different accounts: %q vs %q", r.Account, other.Account)
+	}
+	// No login at all is a credential problem, not a shutdown.
+	r = Probe(context.Background(), Source{Provider: Gemini, Home: t.TempDir()})
+	if r.State != StateAuthRequired || r.Cause != "no_credentials" || !errors.Is(r.Err(), ErrNoCredentials) {
+		t.Fatalf("gemini no login: %+v", r)
+	}
+}
+
+func TestGeminiCLIHomeOverride(t *testing.T) {
+	// GEMINI_CLI_HOME replaces Home as the root of .gemini/oauth_creds.json.
+	cliHome := t.TempDir()
+	writeFile(t, filepath.Join(cliHome, ".gemini", "oauth_creds.json"), `{"refresh_token":"1//cli"}`)
+	r := Probe(context.Background(), Source{Provider: Gemini, Home: t.TempDir(), Env: map[string]string{"GEMINI_CLI_HOME": cliHome}})
+	if r.State != StateUnsupported || r.Cause != "api_shutdown" {
+		t.Fatalf("override not used: %+v", r)
+	}
+	// The account follows the refresh token, so two homes with one login agree.
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".gemini", "oauth_creds.json"), `{"refresh_token":"1//cli"}`)
+	same := Probe(context.Background(), Source{Provider: Gemini, Home: home})
+	if same.Account == "" || same.Account != r.Account {
+		t.Fatalf("same refresh token must give the same account: %q vs %q", same.Account, r.Account)
+	}
+}
+
+func TestAgyAvailable(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "agy-test")
+	writeFile(t, bin, "#!/bin/sh\nexit 0\n")
+	if err := os.Chmod(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !AgyAvailable(bin) {
+		t.Fatal("an executable path must be available")
+	}
+	if AgyAvailable(filepath.Join(dir, "missing")) {
+		t.Fatal("a missing path must not be available")
+	}
+	t.Setenv("PATH", dir)
+	if AgyAvailable("") {
+		t.Fatal("empty path looks up \"agy\" on PATH, which is not there")
+	}
+}
+
 // ---------------------------------------------------------------- Kiro
 
 func TestKiroUsage(t *testing.T) {
