@@ -2,6 +2,10 @@
 # Default: loopback only. The API has no auth. Use ":9464" to listen on all
 # interfaces (e.g. in a container behind a Service or NetworkPolicy).
 addr: "127.0.0.1:9464"
+# Optional HTTPS: set both (PEM files), or leave unset for plain HTTP and
+# terminate TLS in a reverse proxy.
+# tls_cert: /etc/ccleft/tls.crt
+# tls_key: /etc/ccleft/tls.key
 refresh: 5m
 
 # Probe API-key providers (KIRO_API_KEY, DEEPSEEK_API_KEY, META_API_KEY,

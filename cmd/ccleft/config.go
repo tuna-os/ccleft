@@ -32,6 +32,8 @@ import (
 // var name or file path.
 type Config struct {
 	Addr         string        `yaml:"addr"`
+	TLSCert      string        `yaml:"tls_cert"`
+	TLSKey       string        `yaml:"tls_key"`
 	Refresh      time.Duration `yaml:"refresh"`
 	EnvProviders *bool         `yaml:"env_providers"`
 	Homes        []HomeConfig  `yaml:"homes"`

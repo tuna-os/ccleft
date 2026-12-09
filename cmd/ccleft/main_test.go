@@ -158,3 +158,21 @@ func TestServeRoutes(t *testing.T) {
 		t.Fatalf("healthz = %d", rec.Code)
 	}
 }
+
+func TestTLSFiles(t *testing.T) {
+	if c, k, err := tlsFiles("", "", nil); err != nil || c != "" || k != "" {
+		t.Fatalf("default: %q %q %v", c, k, err)
+	}
+	if c, k, err := tlsFiles("a", "b", &Config{TLSCert: "x", TLSKey: "y"}); err != nil || c != "a" || k != "b" {
+		t.Fatalf("flags win: %q %q %v", c, k, err)
+	}
+	if c, k, err := tlsFiles("", "", &Config{TLSCert: "x", TLSKey: "y"}); err != nil || c != "x" || k != "y" {
+		t.Fatalf("config: %q %q %v", c, k, err)
+	}
+	if _, _, err := tlsFiles("a", "", nil); err == nil {
+		t.Fatal("cert without key must fail")
+	}
+	if _, _, err := tlsFiles("", "", &Config{TLSKey: "y"}); err == nil {
+		t.Fatal("key without cert must fail")
+	}
+}

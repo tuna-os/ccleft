@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -366,12 +367,32 @@ func serveAddr(flagAddr string, cfg *Config) string {
 	return defaultAddr
 }
 
+// tlsFiles picks the TLS certificate and key paths: flags, then config. Both
+// or neither must be set; neither means plain HTTP (the default).
+func tlsFiles(flagCert, flagKey string, cfg *Config) (cert, key string, err error) {
+	cert, key = flagCert, flagKey
+	if cfg != nil {
+		if cert == "" {
+			cert = cfg.TLSCert
+		}
+		if key == "" {
+			key = cfg.TLSKey
+		}
+	}
+	if (cert == "") != (key == "") {
+		return "", "", errors.New("tls: both --tls-cert and --tls-key (or tls_cert and tls_key) must be set")
+	}
+	return cert, key, nil
+}
+
 func runServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	var c common
 	c.register(fs)
 	addr := fs.String("addr", "", "listen address (default "+defaultAddr+"; use :9464 for all interfaces)")
 	refresh := fs.Duration("refresh", 0, "refresh interval (default 5m)")
+	tlsCert := fs.String("tls-cert", "", "TLS certificate file (PEM); with --tls-key serves HTTPS")
+	tlsKey := fs.String("tls-key", "", "TLS private key file (PEM)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -380,6 +401,10 @@ func runServe(args []string) error {
 		return err
 	}
 	*addr = serveAddr(*addr, cfg)
+	certFile, keyFile, err := tlsFiles(*tlsCert, *tlsKey, cfg)
+	if err != nil {
+		return err
+	}
 	if *refresh == 0 {
 		*refresh = 5 * time.Minute
 		if cfg != nil && cfg.Refresh > 0 {
@@ -436,8 +461,13 @@ func runServe(args []string) error {
 
 	hs := &http.Server{Addr: *addr, Handler: srv.routes(), ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
-	go func() { errc <- hs.ListenAndServe() }()
-	log.Info("ccleft serving", "addr", *addr, "refresh", refresh.String())
+	if certFile != "" {
+		hs.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+		go func() { errc <- hs.ListenAndServeTLS(certFile, keyFile) }()
+	} else {
+		go func() { errc <- hs.ListenAndServe() }()
+	}
+	log.Info("ccleft serving", "addr", *addr, "tls", certFile != "", "refresh", refresh.String())
 
 	go func() {
 		cycle()
