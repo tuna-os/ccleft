@@ -115,6 +115,8 @@ type credential struct {
 type impl struct {
 	identify func(p *Prober, src Source) (credential, *Reading)
 	fetch    func(ctx context.Context, p *Prober, src Source, c credential) Reading
+	// cred declares where the provider's credentials live (see credentials.go).
+	cred credentialSpec
 }
 
 type providerAdapter struct {
@@ -143,6 +145,7 @@ func register(p Provider, i impl) {
 	if err := defaultProviderRegistry.Register(string(p), provider); err != nil {
 		panic(err)
 	}
+	credentialSpecs[p] = i.cred
 	Providers = RegisteredProviders()
 }
 

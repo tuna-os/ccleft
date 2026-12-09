@@ -28,7 +28,13 @@ const (
 	claudeOAuthBeta = "oauth-2025-04-20"
 )
 
-func init() { register(Claude, impl{identify: claudeIdentify, fetch: claudeFetch}) }
+func init() {
+	register(Claude, impl{identify: claudeIdentify, fetch: claudeFetch, cred: credentialSpec{
+		order:  1,
+		dirs:   []string{"CLAUDE_CONFIG_DIR"},
+		detect: func(src Source) bool { return fileExists(filepath.Join(claudeConfigDir(src), ".credentials.json")) },
+	}})
+}
 
 type claudeCreds struct {
 	OAuth *struct {

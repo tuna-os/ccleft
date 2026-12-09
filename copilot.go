@@ -26,7 +26,15 @@ import (
 
 const copilotBaseURL = "https://api.github.com"
 
-func init() { register(Copilot, impl{identify: copilotIdentify, fetch: copilotFetch}) }
+func init() {
+	register(Copilot, impl{identify: copilotIdentify, fetch: copilotFetch, cred: credentialSpec{
+		order:     8,
+		keys:      copilotTokenKeys,
+		dirs:      []string{"XDG_CONFIG_HOME", "GH_CONFIG_DIR"},
+		envDetect: []string{"COPILOT_GITHUB_TOKEN"},
+		detect:    copilotDetect,
+	}})
+}
 
 func copilotConfigDir(src Source) string {
 	if x := src.env("XDG_CONFIG_HOME"); x != "" {
@@ -35,11 +43,27 @@ func copilotConfigDir(src Source) string {
 	return src.path(".config")
 }
 
+// copilotTokenKeys are the env tokens copilotToken reads, in priority order.
+var copilotTokenKeys = []string{"COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"}
+
+func copilotDetect(src Source) bool {
+	cfg := copilotConfigDir(src)
+	if cfg == "" {
+		return false
+	}
+	for _, f := range []string{"apps.json", "hosts.json"} {
+		if fileExists(filepath.Join(cfg, "github-copilot", f)) {
+			return true
+		}
+	}
+	return false
+}
+
 func copilotToken(src Source) (string, string) {
 	if src.Credentials != "" {
 		return src.Credentials, "override"
 	}
-	for _, k := range []string{"COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"} {
+	for _, k := range copilotTokenKeys {
 		if v := src.env(k); v != "" {
 			return v, k
 		}

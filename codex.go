@@ -22,7 +22,16 @@ import (
 
 const codexBaseURL = "https://chatgpt.com/backend-api"
 
-func init() { register(Codex, impl{identify: codexIdentify, fetch: codexFetch}) }
+func init() {
+	register(Codex, impl{identify: codexIdentify, fetch: codexFetch, cred: credentialSpec{
+		order: 2,
+		dirs:  []string{"CODEX_HOME"},
+		detect: func(src Source) bool {
+			d := codexHome(src)
+			return d != "" && fileExists(filepath.Join(d, "auth.json"))
+		},
+	}})
+}
 
 type codexAuth struct {
 	APIKey *string `json:"OPENAI_API_KEY"`

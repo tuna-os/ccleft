@@ -71,11 +71,28 @@ func loadConfig(path string) (*Config, error) {
 	return &c, nil
 }
 
-// envKeys are the process-environment variables forwarded to sources.
-var envKeys = []string{"KIRO_API_KEY", "DEEPSEEK_API_KEY", "META_API_KEY", "MUSE_API_KEY", "COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "GEMINI_API_KEY"}
+// envKeys are the process-environment variables forwarded to sources, and
+// homeEnvKeys the ones that only make sense for the process's own home. Both
+// come from the providers' own declarations (ccleft.ProviderEnvKeys).
+var envKeys, homeEnvKeys = providerEnvKeys()
 
-// homeEnvKeys only make sense for the process's own home.
-var homeEnvKeys = []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "GH_CONFIG_DIR"}
+func providerEnvKeys() (keys, dirs []string) {
+	seen := map[string]bool{}
+	add := func(dst *[]string, ks []string) {
+		for _, k := range ks {
+			if !seen[k] {
+				seen[k] = true
+				*dst = append(*dst, k)
+			}
+		}
+	}
+	for _, p := range ccleft.RegisteredProviders() {
+		c, d := ccleft.ProviderEnvKeys(p)
+		add(&keys, c)
+		add(&dirs, d)
+	}
+	return keys, dirs
+}
 
 func processEnv(keys []string) map[string]string {
 	m := map[string]string{}
@@ -112,8 +129,12 @@ func buildSources(pl plan) ([]ccleft.Source, error) {
 		}
 		return false
 	}
-	isEnvProvider := func(p ccleft.Provider) bool {
-		return p == ccleft.Kiro || p == ccleft.DeepSeek || p == ccleft.Muse
+	isEnvProvider := ccleft.ProviderEnvOnly
+	// takesKeyEnv: providers with home credentials that can also use a key
+	// from the process environment (Copilot, Gemini).
+	takesKeyEnv := func(p ccleft.Provider) bool {
+		c, _ := ccleft.ProviderEnvKeys(p)
+		return len(c) > 0 && !isEnvProvider(p)
 	}
 	for _, h := range pl.homes {
 		home := h.Path
@@ -152,7 +173,7 @@ func buildSources(pl plan) ([]ccleft.Source, error) {
 				continue // added once below, not per home
 			}
 			e := env
-			if p == ccleft.Copilot {
+			if takesKeyEnv(p) {
 				e = merge(env, keyEnv)
 			}
 			out = append(out, ccleft.Source{Provider: p, Home: home, Env: e, Label: h.Label})
