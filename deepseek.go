@@ -14,10 +14,14 @@ import (
 
 const deepSeekBaseURL = "https://api.deepseek.com"
 
-func init() { register(DeepSeek, impl{identify: deepSeekIdentify, fetch: deepSeekFetch}) }
+var deepSeekCreds = credentialLocations{keyEnv: []string{"DEEPSEEK_API_KEY"}, detectEnv: []string{"DEEPSEEK_API_KEY"}}
+
+func init() {
+	register(DeepSeek, impl{identify: deepSeekIdentify, fetch: deepSeekFetch, creds: deepSeekCreds})
+}
 
 func deepSeekIdentify(p *Prober, src Source) (credential, *Reading) {
-	key := firstNonEmpty(src.Credentials, src.env("DEEPSEEK_API_KEY"))
+	key := firstNonEmpty(src.Credentials, src.firstEnv(deepSeekCreds.keyEnv))
 	if key == "" {
 		r := fail(DeepSeek, StateAuthRequired, "no_credentials", fmt.Errorf("%w: DEEPSEEK_API_KEY not set", ErrNoCredentials))
 		return credential{}, &r

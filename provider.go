@@ -115,12 +115,65 @@ type credential struct {
 type impl struct {
 	identify func(p *Prober, src Source) (credential, *Reading)
 	fetch    func(ctx context.Context, p *Prober, src Source, c credential) Reading
+	creds    credentialLocations
+}
+
+// credentialLocations is a provider's one declaration of where its credential
+// lives. identify reads through it, DetectHome and DetectEnv are built from
+// it, and the CLI learns which variables to forward from it (through
+// ProviderCredentialLocations), so a new location is added in one place.
+type credentialLocations struct {
+	// homeFiles returns the files whose presence means src holds a login,
+	// honouring dirEnv. nil for a provider that reads no file.
+	homeFiles func(src Source) []string
+	// dirEnv lists the variables that move homeFiles away from src.Home.
+	dirEnv []string
+	// keyEnv lists the variables that carry the credential itself, in the
+	// order identify prefers them.
+	keyEnv []string
+	// detectEnv is the part of keyEnv whose presence alone makes DetectEnv
+	// add a source. A variable that other tools also set (GH_TOKEN) is left
+	// out so it does not invent a source nobody configured.
+	detectEnv []string
+}
+
+// CredentialLocations says where a built-in provider looks for its credential
+// besides Source.Credentials.
+type CredentialLocations struct {
+	// Env lists the variables that carry the credential itself (an API key
+	// or token), in the order the provider prefers them.
+	Env []string
+	// DirEnv lists the variables that move the provider's credential files
+	// away from their default place under Source.Home.
+	DirEnv []string
+	// EnvOnly reports that the provider reads no file under Source.Home.
+	EnvOnly bool
+}
+
+// ProviderCredentialLocations returns where built-in provider p looks for its
+// credential. ok is false when p is not a built-in provider.
+func ProviderCredentialLocations(p Provider) (loc CredentialLocations, ok bool) {
+	c, ok := builtinCredentials(p)
+	if !ok {
+		return CredentialLocations{}, false
+	}
+	return CredentialLocations{
+		Env:     append([]string(nil), c.keyEnv...),
+		DirEnv:  append([]string(nil), c.dirEnv...),
+		EnvOnly: c.homeFiles == nil,
+	}, true
+}
+
+func builtinCredentials(p Provider) (credentialLocations, bool) {
+	a, ok := defaultProviderRegistry.Get(string(p)).(providerAdapter)
+	return a.creds, ok
 }
 
 type providerAdapter struct {
 	name     Provider
 	identify func(p *Prober, src Source) (credential, *Reading)
 	fetch    func(ctx context.Context, p *Prober, src Source, c credential) Reading
+	creds    credentialLocations
 }
 
 func (a providerAdapter) Name() Provider { return a.name }
@@ -139,7 +192,7 @@ func (a providerAdapter) Probe(ctx context.Context, p *Prober, src Source, ident
 }
 
 func register(p Provider, i impl) {
-	provider := providerAdapter{name: p, identify: i.identify, fetch: i.fetch}
+	provider := providerAdapter{name: p, identify: i.identify, fetch: i.fetch, creds: i.creds}
 	if err := defaultProviderRegistry.Register(string(p), provider); err != nil {
 		panic(err)
 	}

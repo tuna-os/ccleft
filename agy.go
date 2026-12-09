@@ -31,7 +31,16 @@ import (
 // one run (see agyRunHome) that holds a link to the source's token file and
 // nothing else.
 
-func init() { register(Agy, impl{identify: agyIdentify, fetch: agyFetch}) }
+func init() {
+	register(Agy, impl{identify: agyIdentify, fetch: agyFetch, creds: credentialLocations{
+		homeFiles: func(src Source) []string {
+			if tok := agyTokenPath(src); tok != "" {
+				return []string{tok}
+			}
+			return nil
+		},
+	}})
+}
 
 func agyTokenPath(src Source) string {
 	return src.path(".gemini", "antigravity-cli", "antigravity-oauth-token")

@@ -81,9 +81,13 @@ file. Follow an existing implementation and complete each part:
    functions. `identify` reads local credentials without network access;
    `fetch` performs the bounded upstream request or CLI invocation.
 3. Derive every credential path from `Source.Home` or an explicit source
-   environment override. Never use the process's home implicitly.
-4. Add the provider timeout to `DefaultTimeouts`, and update detection or CLI
-   configuration when automatic discovery applies.
+   environment override. Never use the process's home implicitly. Declare
+   those locations once, in the `impl`'s `credentialLocations` (files under
+   the home, the variables that move them, the variables that carry a key),
+   and have `identify` read through them: `DetectHome`, `DetectEnv` and the
+   CLI's forwarded variables are built from that declaration.
+4. Add the provider timeout to `DefaultTimeouts`, and add the provider to
+   `detectOrder` in `detect.go`.
 5. Map the response to normalized `Window` values. Set `Kind`, `Unit`,
    `Binding`, usage values, and reset time deliberately; use `deriveState`
    where the standard window rules apply.

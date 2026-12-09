@@ -2,39 +2,30 @@ package ccleft
 
 import (
 	"os/exec"
-	"path/filepath"
 )
+
+// detectOrder is the order DetectHome and DetectEnv report providers in.
+// Every built-in provider appears once (TestDetectOrderCoversProviders).
+var detectOrder = []Provider{Claude, Codex, Agy, Gemini, Kiro, DeepSeek, Muse, Copilot}
 
 // DetectHome returns a Source for every provider whose credentials are
 // present under home (files only; no network, nothing executed). env
-// carries per-home overrides such as CODEX_HOME / CLAUDE_CONFIG_DIR.
+// carries per-home overrides such as CODEX_HOME / CLAUDE_CONFIG_DIR /
+// GEMINI_CLI_HOME. Each provider's own credential declaration says which
+// files to look for.
 func DetectHome(home string, env map[string]string) []Source {
 	base := Source{Home: home, Env: env}
 	var out []Source
-	add := func(p Provider) {
-		s := base
-		s.Provider = p
-		out = append(out, s)
-	}
-	if fileExists(filepath.Join(claudeConfigDir(base), ".credentials.json")) {
-		add(Claude)
-	}
-	if d := codexHome(base); d != "" && fileExists(filepath.Join(d, "auth.json")) {
-		add(Codex)
-	}
-	if fileExists(agyTokenPath(base)) {
-		add(Agy)
-	}
-	if fileExists(base.path(".gemini", "oauth_creds.json")) {
-		add(Gemini)
-	}
-	if cfg := copilotConfigDir(base); cfg != "" {
-		for _, f := range []string{
-			filepath.Join(cfg, "github-copilot", "apps.json"),
-			filepath.Join(cfg, "github-copilot", "hosts.json"),
-		} {
+	for _, p := range detectOrder {
+		c, ok := builtinCredentials(p)
+		if !ok || c.homeFiles == nil {
+			continue
+		}
+		for _, f := range c.homeFiles(base) {
 			if fileExists(f) {
-				add(Copilot)
+				s := base
+				s.Provider = p
+				out = append(out, s)
 				break
 			}
 		}
@@ -43,30 +34,23 @@ func DetectHome(home string, env map[string]string) []Source {
 }
 
 // DetectEnv returns a Source for every API-key provider whose key is set in
-// env (KIRO_API_KEY, DEEPSEEK_API_KEY, META_API_KEY, GH_TOKEN / GITHUB_TOKEN
-// / COPILOT_GITHUB_TOKEN).
+// env (KIRO_API_KEY, DEEPSEEK_API_KEY, META_API_KEY / MUSE_API_KEY,
+// COPILOT_GITHUB_TOKEN). GH_TOKEN and GITHUB_TOKEN do not add a Copilot
+// source on their own: other tools set them too. Copilot still reads them
+// from a source's Env once the source exists.
 func DetectEnv(env map[string]string) []Source {
 	var out []Source
-	has := func(keys ...string) bool {
-		for _, k := range keys {
+	for _, p := range detectOrder {
+		c, ok := builtinCredentials(p)
+		if !ok {
+			continue
+		}
+		for _, k := range c.detectEnv {
 			if env[k] != "" {
-				return true
+				out = append(out, Source{Provider: p, Env: env})
+				break
 			}
 		}
-		return false
-	}
-	add := func(p Provider) { out = append(out, Source{Provider: p, Env: env}) }
-	if has("KIRO_API_KEY") {
-		add(Kiro)
-	}
-	if has("DEEPSEEK_API_KEY") {
-		add(DeepSeek)
-	}
-	if has("META_API_KEY", "MUSE_API_KEY") {
-		add(Muse)
-	}
-	if has("COPILOT_GITHUB_TOKEN") {
-		add(Copilot)
 	}
 	return out
 }

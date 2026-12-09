@@ -23,10 +23,12 @@ import (
 
 const kiroBaseURL = "https://q.us-east-1.amazonaws.com"
 
-func init() { register(Kiro, impl{identify: kiroIdentify, fetch: kiroFetch}) }
+var kiroCreds = credentialLocations{keyEnv: []string{"KIRO_API_KEY"}, detectEnv: []string{"KIRO_API_KEY"}}
+
+func init() { register(Kiro, impl{identify: kiroIdentify, fetch: kiroFetch, creds: kiroCreds}) }
 
 func kiroIdentify(p *Prober, src Source) (credential, *Reading) {
-	key := firstNonEmpty(src.Credentials, src.env("KIRO_API_KEY"))
+	key := firstNonEmpty(src.Credentials, src.firstEnv(kiroCreds.keyEnv))
 	if key == "" {
 		r := fail(Kiro, StateAuthRequired, "no_credentials", fmt.Errorf("%w: KIRO_API_KEY not set", ErrNoCredentials))
 		return credential{}, &r

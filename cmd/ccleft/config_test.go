@@ -272,3 +272,82 @@ func TestBuildSourcesRejectsInvalidProviders(t *testing.T) {
 		})
 	}
 }
+
+// Each provider declares the variables that carry its credential. Setting any
+// one of them in the process env, for a home that holds nothing, must reach
+// the provider: GEMINI_API_KEY used to be reported as no_credentials.
+func TestBuildSourcesForwardsDeclaredCredentialEnv(t *testing.T) {
+	for _, p := range ccleft.RegisteredProviders() {
+		loc, _ := ccleft.ProviderCredentialLocations(p)
+		for _, key := range loc.Env {
+			t.Run(string(p)+"/"+key, func(t *testing.T) {
+				resetSourcePlanningEnv(t, t.TempDir())
+				t.Setenv(key, "synthetic-"+key)
+				got, err := buildSources(plan{
+					homes:        []HomeConfig{{Path: t.TempDir()}},
+					providers:    []ccleft.Provider{p},
+					envProviders: true,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(got) != 1 || got[0].Provider != p {
+					t.Fatalf("sources = %#v, want one %s source", got, p)
+				}
+				if _, r := (&ccleft.Prober{}).Identify(got[0]); r != nil && r.Cause == "no_credentials" {
+					t.Fatalf("%s: %s/%s: %s", key, r.State, r.Cause, r.Message)
+				}
+			})
+		}
+	}
+}
+
+// GEMINI_CLI_HOME moves Gemini's login like CODEX_HOME moves Codex's, so it is
+// forwarded for the process's own home and the login is detected there.
+func TestBuildSourcesDetectsGeminiCLIHome(t *testing.T) {
+	selfHome, geminiHome := t.TempDir(), t.TempDir()
+	resetSourcePlanningEnv(t, selfHome)
+	t.Setenv("GEMINI_CLI_HOME", geminiHome)
+	if err := os.MkdirAll(filepath.Join(geminiHome, ".gemini"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(geminiHome, ".gemini", "oauth_creds.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := buildSources(plan{homes: []HomeConfig{{Path: selfHome}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ccleft.Source{{
+		Provider: ccleft.Gemini,
+		Home:     selfHome,
+		Env:      map[string]string{"PATH": "/synthetic/bin", "GEMINI_CLI_HOME": geminiHome},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("sources mismatch\n got: %#v\nwant: %#v", got, want)
+	}
+}
+
+// The forwarded variables come from the providers now; none of the ones the
+// CLI forwarded before may drop out.
+func TestEnvKeysKeepPreviousVariables(t *testing.T) {
+	has := func(keys []string, k string) bool {
+		for _, x := range keys {
+			if x == k {
+				return true
+			}
+		}
+		return false
+	}
+	for _, k := range []string{"KIRO_API_KEY", "DEEPSEEK_API_KEY", "META_API_KEY", "MUSE_API_KEY", "COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "GEMINI_API_KEY", "GOOGLE_API_KEY"} {
+		if !has(envKeys, k) {
+			t.Errorf("envKeys %v lacks %s", envKeys, k)
+		}
+	}
+	for _, k := range []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "GH_CONFIG_DIR", "GEMINI_CLI_HOME"} {
+		if !has(homeEnvKeys, k) {
+			t.Errorf("homeEnvKeys %v lacks %s", homeEnvKeys, k)
+		}
+	}
+}

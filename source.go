@@ -39,6 +39,16 @@ func (s Source) env(k string) string {
 	return strings.TrimSpace(s.Env[k])
 }
 
+// firstEnv returns the first of keys set in src.Env.
+func (s Source) firstEnv(keys []string) string {
+	for _, k := range keys {
+		if v := s.env(k); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 // path joins elements under Home; empty when Home is unset.
 func (s Source) path(elem ...string) string {
 	if s.Home == "" {

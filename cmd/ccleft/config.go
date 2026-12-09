@@ -71,11 +71,44 @@ func loadConfig(path string) (*Config, error) {
 	return &c, nil
 }
 
-// envKeys are the process-environment variables forwarded to sources.
-var envKeys = []string{"KIRO_API_KEY", "DEEPSEEK_API_KEY", "META_API_KEY", "MUSE_API_KEY", "COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "GEMINI_API_KEY"}
+// envKeys are the process-environment variables forwarded to sources: every
+// variable a provider declares as carrying its credential. homeEnvKeys, the
+// variables that move a provider's credential files, only make sense for the
+// process's own home. Both come from the providers' own declarations.
+var envKeys, homeEnvKeys = providerEnvKeys()
 
-// homeEnvKeys only make sense for the process's own home.
-var homeEnvKeys = []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "GH_CONFIG_DIR"}
+func providerEnvKeys() (credential, directory []string) {
+	seen := map[string]bool{}
+	add := func(dst []string, keys []string) []string {
+		for _, k := range keys {
+			if !seen[k] {
+				seen[k] = true
+				dst = append(dst, k)
+			}
+		}
+		return dst
+	}
+	for _, p := range ccleft.RegisteredProviders() {
+		loc, _ := ccleft.ProviderCredentialLocations(p)
+		credential = add(credential, loc.Env)
+		directory = add(directory, loc.DirEnv)
+	}
+	return credential, directory
+}
+
+// isEnvProvider reports a provider that reads no file under a home, so it is
+// probed once from the process env rather than once per home.
+func isEnvProvider(p ccleft.Provider) bool {
+	loc, ok := ccleft.ProviderCredentialLocations(p)
+	return ok && loc.EnvOnly
+}
+
+// readsCredentialEnv reports a home provider that also accepts its
+// credential from a variable (Copilot's GH_TOKEN, Gemini's GEMINI_API_KEY).
+func readsCredentialEnv(p ccleft.Provider) bool {
+	loc, ok := ccleft.ProviderCredentialLocations(p)
+	return ok && len(loc.Env) > 0
+}
 
 func processEnv(keys []string) map[string]string {
 	m := map[string]string{}
@@ -111,9 +144,6 @@ func buildSources(pl plan) ([]ccleft.Source, error) {
 			}
 		}
 		return false
-	}
-	isEnvProvider := func(p ccleft.Provider) bool {
-		return p == ccleft.Kiro || p == ccleft.DeepSeek || p == ccleft.Muse
 	}
 	for _, h := range pl.homes {
 		home := h.Path
@@ -152,7 +182,7 @@ func buildSources(pl plan) ([]ccleft.Source, error) {
 				continue // added once below, not per home
 			}
 			e := env
-			if p == ccleft.Copilot {
+			if readsCredentialEnv(p) {
 				e = merge(env, keyEnv)
 			}
 			out = append(out, ccleft.Source{Provider: p, Home: home, Env: e, Label: h.Label})
