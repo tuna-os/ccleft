@@ -40,6 +40,11 @@ normalized windows, state mapping, fixtures, tests, and README provider tables
 as applicable. Tests use `httptest` and local fixtures; they must not contact
 live provider APIs.
 
+Declare where a provider's credentials live once, in the `cred` field of its
+`register` call (`credentials.go`). `DetectHome`, `DetectEnv` and the CLI's
+forwarded environment keys are derived from it; do not repeat the paths or
+variable names elsewhere.
+
 State meanings are strict:
 
 - `auth_required`: credentials are missing, expired, or rejected.

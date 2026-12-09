@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -270,5 +271,60 @@ func TestBuildSourcesRejectsInvalidProviders(t *testing.T) {
 				t.Fatalf("error = %v", err)
 			}
 		})
+	}
+}
+
+// Every credential env key a provider declares must reach a probe that does
+// not report no_credentials, however the CLI builds the source.
+func TestBuildSourcesDeclaredEnvKeysReachProbe(t *testing.T) {
+	for _, p := range ccleft.RegisteredProviders() {
+		creds, _ := ccleft.ProviderEnvKeys(p)
+		for _, k := range creds {
+			t.Run(string(p)+"/"+k, func(t *testing.T) {
+				for _, e := range envKeys {
+					t.Setenv(e, "")
+				}
+				t.Setenv(k, "x")
+				home := t.TempDir()
+				srcs, err := buildSources(plan{
+					homes:        []HomeConfig{{Path: home}},
+					providers:    []ccleft.Provider{p},
+					envProviders: true,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(srcs) == 0 {
+					t.Fatalf("no source built for %s", p)
+				}
+				for _, s := range srcs {
+					r := (&ccleft.Prober{}).Probe(context.Background(), s)
+					if r.Cause == "no_credentials" {
+						t.Fatalf("%s=x still reports no_credentials: %+v", k, r)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestBuildSourcesHomeEnvKeysComeFromProviders(t *testing.T) {
+	for _, k := range []string{"GEMINI_CLI_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "GH_CONFIG_DIR"} {
+		found := false
+		for _, h := range homeEnvKeys {
+			found = found || h == k
+		}
+		if !found {
+			t.Errorf("homeEnvKeys is missing %s", k)
+		}
+	}
+	for _, k := range []string{"GEMINI_API_KEY", "GOOGLE_API_KEY", "GH_TOKEN", "KIRO_API_KEY"} {
+		found := false
+		for _, h := range envKeys {
+			found = found || h == k
+		}
+		if !found {
+			t.Errorf("envKeys is missing %s", k)
+		}
 	}
 }

@@ -2,71 +2,38 @@ package ccleft
 
 import (
 	"os/exec"
-	"path/filepath"
 )
 
 // DetectHome returns a Source for every provider whose credentials are
 // present under home (files only; no network, nothing executed). env
-// carries per-home overrides such as CODEX_HOME / CLAUDE_CONFIG_DIR.
+// carries per-home overrides such as CODEX_HOME / CLAUDE_CONFIG_DIR. Each
+// provider declares its own credential location (see credentials.go).
 func DetectHome(home string, env map[string]string) []Source {
 	base := Source{Home: home, Env: env}
 	var out []Source
-	add := func(p Provider) {
-		s := base
-		s.Provider = p
-		out = append(out, s)
-	}
-	if fileExists(filepath.Join(claudeConfigDir(base), ".credentials.json")) {
-		add(Claude)
-	}
-	if d := codexHome(base); d != "" && fileExists(filepath.Join(d, "auth.json")) {
-		add(Codex)
-	}
-	if fileExists(agyTokenPath(base)) {
-		add(Agy)
-	}
-	if fileExists(base.path(".gemini", "oauth_creds.json")) {
-		add(Gemini)
-	}
-	if cfg := copilotConfigDir(base); cfg != "" {
-		for _, f := range []string{
-			filepath.Join(cfg, "github-copilot", "apps.json"),
-			filepath.Join(cfg, "github-copilot", "hosts.json"),
-		} {
-			if fileExists(f) {
-				add(Copilot)
-				break
-			}
+	for _, p := range sortedSpecs() {
+		if d := credentialSpecs[p].detect; d != nil && d(base) {
+			s := base
+			s.Provider = p
+			out = append(out, s)
 		}
 	}
 	return out
 }
 
 // DetectEnv returns a Source for every API-key provider whose key is set in
-// env (KIRO_API_KEY, DEEPSEEK_API_KEY, META_API_KEY, GH_TOKEN / GITHUB_TOKEN
-// / COPILOT_GITHUB_TOKEN).
+// env: KIRO_API_KEY, DEEPSEEK_API_KEY, META_API_KEY / MUSE_API_KEY and
+// COPILOT_GITHUB_TOKEN. GH_TOKEN and GITHUB_TOKEN do not create a Copilot
+// source on their own; they only authenticate one that already exists.
 func DetectEnv(env map[string]string) []Source {
 	var out []Source
-	has := func(keys ...string) bool {
-		for _, k := range keys {
+	for _, p := range sortedSpecs() {
+		for _, k := range credentialSpecs[p].envDetect {
 			if env[k] != "" {
-				return true
+				out = append(out, Source{Provider: p, Env: env})
+				break
 			}
 		}
-		return false
-	}
-	add := func(p Provider) { out = append(out, Source{Provider: p, Env: env}) }
-	if has("KIRO_API_KEY") {
-		add(Kiro)
-	}
-	if has("DEEPSEEK_API_KEY") {
-		add(DeepSeek)
-	}
-	if has("META_API_KEY", "MUSE_API_KEY") {
-		add(Muse)
-	}
-	if has("COPILOT_GITHUB_TOKEN") {
-		add(Copilot)
 	}
 	return out
 }

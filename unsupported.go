@@ -19,8 +19,15 @@ import (
 var errGeminiShutdown = errors.New("Google shut down quota reads for Gemini CLI personal OAuth in June 2026: loadCodeAssist returns UNSUPPORTED_CLIENT and retrieveUserQuota returns PERMISSION_DENIED; no remaining-quota source exists for this login type")
 
 func init() {
-	register(Gemini, impl{identify: geminiIdentify, fetch: unreachableFetch})
-	register(Muse, impl{identify: museIdentify, fetch: unreachableFetch})
+	register(Gemini, impl{identify: geminiIdentify, fetch: unreachableFetch, cred: credentialSpec{
+		order:  4,
+		keys:   []string{"GEMINI_API_KEY", "GOOGLE_API_KEY"},
+		dirs:   []string{"GEMINI_CLI_HOME"},
+		detect: func(src Source) bool { return fileExists(geminiOAuthPath(src)) },
+	}})
+	register(Muse, impl{identify: museIdentify, fetch: unreachableFetch, cred: credentialSpec{
+		order: 7, keys: []string{"META_API_KEY", "MUSE_API_KEY"}, envOnly: true, envDetect: []string{"META_API_KEY", "MUSE_API_KEY"},
+	}})
 }
 
 func unreachableFetch(ctx context.Context, p *Prober, src Source, c credential) Reading {
@@ -28,10 +35,7 @@ func unreachableFetch(ctx context.Context, p *Prober, src Source, c credential) 
 }
 
 func geminiIdentify(p *Prober, src Source) (credential, *Reading) {
-	oauth := src.path(".gemini", "oauth_creds.json")
-	if src.env("GEMINI_CLI_HOME") != "" {
-		oauth = src.env("GEMINI_CLI_HOME") + "/.gemini/oauth_creds.json"
-	}
+	oauth := geminiOAuthPath(src)
 	if fileExists(oauth) {
 		c := credential{account: fingerprint(Gemini, "home:"+oauth)}
 		var t struct {

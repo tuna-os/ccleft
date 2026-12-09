@@ -14,7 +14,11 @@ import (
 
 const deepSeekBaseURL = "https://api.deepseek.com"
 
-func init() { register(DeepSeek, impl{identify: deepSeekIdentify, fetch: deepSeekFetch}) }
+func init() {
+	register(DeepSeek, impl{identify: deepSeekIdentify, fetch: deepSeekFetch, cred: credentialSpec{
+		order: 6, keys: []string{"DEEPSEEK_API_KEY"}, envOnly: true, envDetect: []string{"DEEPSEEK_API_KEY"},
+	}})
+}
 
 func deepSeekIdentify(p *Prober, src Source) (credential, *Reading) {
 	key := firstNonEmpty(src.Credentials, src.env("DEEPSEEK_API_KEY"))
