@@ -47,11 +47,11 @@ Never post account credentials or API keys in issues or pull requests.
 | `claude` | `GET api.anthropic.com/api/oauth/usage` + `anthropic-beta: oauth-2025-04-20` | `~/.claude/.credentials.json` OAuth access token (`$CLAUDE_CONFIG_DIR` honoured); account from `~/.claude.json` `oauthAccount` | `five_hour`, `seven_day` (binding); `seven_day_<model>` scoped (Opus/Sonnet/...) non-binding; `extra_usage` (USD, from cents) | ok, limited, rate_limited (429 is common — Retry-After honoured), auth_required (`token_expired` is transient, `login_expired`, `no_credentials`, `http_401`), error |
 | `codex` | `GET chatgpt.com/backend-api/wham/usage` + `ChatGPT-Account-Id` | `$CODEX_HOME/auth.json` (default `~/.codex/auth.json`) ChatGPT tokens. **Never runs `codex`** (it can refresh/rewrite `auth.json`) | primary/secondary windows banded by duration (`five_hour`, `daily`, `weekly`, `monthly`); `code_review:*` scoped; `credits` (balance as string **or** number) | ok, limited (incl. `limit_reached`), auth_required (`token_expired` from JWT `exp`, `http_401`), unsupported (`api_key_login`), rate_limited, error |
 | `agy` | runs `agy --print /usage --output-format json` in a private home that holds only a link to the source's token file, with an explicit minimal env and a 90 s deadline | `~/.gemini/antigravity-cli/antigravity-oauth-token` must exist (else the CLI is not run) | per-pool buckets (`gemini-weekly`, `3p-5h`, ...) with `scope` = pool; every pool binds | ok, limited, auth_required (`login_required`), error (`timeout`, `not_installed`, `schema`, `scratch_home`) |
-| `gemini` | none — reported locally | `~/.gemini/oauth_creds.json` or `GEMINI_API_KEY` | – | **unsupported** (`api_shutdown`: since Google's June 2026 shutdown `loadCodeAssist` → `UNSUPPORTED_CLIENT`, `retrieveUserQuota` → `PERMISSION_DENIED`; `api_key_login`) |
+| `gemini` | none — reported locally | `~/.gemini/oauth_creds.json` (`$GEMINI_CLI_HOME/.gemini/` honoured) or `GEMINI_API_KEY`/`GOOGLE_API_KEY` | – | **unsupported** (`api_shutdown`: since Google's June 2026 shutdown `loadCodeAssist` → `UNSUPPORTED_CLIENT`, `retrieveUserQuota` → `PERMISSION_DENIED`; `api_key_login`) |
 | `kiro` | `POST q.us-east-1.amazonaws.com/` `X-Amz-Target: AmazonCodeWhispererService.GetUsageLimits`, `tokentype: API_KEY` | `KIRO_API_KEY` (`ksk_...`) | `plan` monthly credits (used = currentUsage − currentOverages, reset = `nextDateReset`; `daysUntilReset` ignored), `bonus:<code>`, `free_trial`, `overage` (only when enabled) | ok, limited (plan + bonus + enabled overage all gone), auth_required (AWS `AccessDeniedException` etc.), rate_limited (`ThrottlingException`), error |
 | `copilot` | `GET api.github.com/copilot_internal/user` | `Source.Credentials`, `COPILOT_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`, `~/.config/github-copilot/apps.json`, `~/.config/gh/hosts.yml` (plain-text only) | monthly `premium_interactions`, `chat`, `completions` (unlimited ones become notes); free tier from `limited_user_quotas`/`monthly_quotas` | ok, **limited when remaining ≤ 0**, unsupported (`no_copilot` on 404), auth_required, error |
 | `deepseek` | `GET api.deepseek.com/user/balance` | `DEEPSEEK_API_KEY` | `balance:<currency>` (does not reset) | ok, **exhausted** (≤ 0 or `is_available: false`), auth_required, error |
-| `muse` | none — reported locally | `META_API_KEY` | – | **unsupported** (`api_key_login`: API-key logins cannot read quota; device-code login is phase 2) |
+| `muse` | none — reported locally | `META_API_KEY`/`MUSE_API_KEY` | – | **unsupported** (`api_key_login`: API-key logins cannot read quota; device-code login is phase 2) |
 
 Implementation / test / live status:
 
@@ -115,7 +115,8 @@ _ = ccleft.WritePrometheus(os.Stdout, readings)
 ```
 
 `Source{Provider, Home, Env, Credentials}`: every path comes from `Home` or
-`Env` (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME`, `GH_CONFIG_DIR`);
+`Env` (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME`, `GH_CONFIG_DIR`,
+`GEMINI_CLI_HOME`);
 the library never reads the process `$HOME` or environment. `Credentials`
 overrides discovery with a token/key. `Prober` fields override endpoints,
 timeouts, the clock, the agy binary and the exec function (for tests).
@@ -183,7 +184,8 @@ ccleft serve [--addr 127.0.0.1:9464] [--refresh 5m] [--tls-cert FILE --tls-key F
 - No `--home`: probes `$HOME` (CLI convenience only).
 - No `--provider`: auto-detects per home from files present (claude, codex,
   agy, gemini, copilot-editor-token) plus API-key providers in the process env
-  (`KIRO_API_KEY`, `DEEPSEEK_API_KEY`, `META_API_KEY`, `COPILOT_GITHUB_TOKEN`).
+  (`KIRO_API_KEY`, `DEEPSEEK_API_KEY`, `META_API_KEY`/`MUSE_API_KEY`,
+  `COPILOT_GITHUB_TOKEN`).
   `GH_TOKEN`/gh `hosts.yml` alone does not trigger Copilot — ask for it with
   `--provider copilot`.
 - `--endpoint provider=URL` points a provider at a mock or regional endpoint.
