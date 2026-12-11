@@ -241,8 +241,9 @@ read-only:
 ```
 
 Images are published as `main` and `sha-<short>` on every push to `main`;
-`latest` and version tags exist only once a `v*` release is tagged. For a
-deployment, pin the digest printed in the `publish` job summary.
+`latest` and version tags (`X.Y.Z`, `X.Y`) do not exist yet; they appear only
+once a `v*` release is tagged (see [docs/RELEASING.md](docs/RELEASING.md)). For
+a deployment, pin the digest printed in the `publish` job summary.
 
 Because accounts are deduped and rate-limited inside one process, prefer
 **one** ccleft per account pool over one per agent: the Claude endpoint 429s
