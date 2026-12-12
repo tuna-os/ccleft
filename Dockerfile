@@ -12,7 +12,7 @@
 # supply-chain security (tuna-os/ccleft#21); Renovate keeps the digests current.
 # Resolve a digest with:
 #   skopeo inspect --raw docker://<image>:<tag> | sha256sum
-FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27@sha256:7e640138cb2c2135ae4b584f492baf015bcb1430e1442a115ea4cb88fa6e6e43 AS build
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 WORKDIR /src
