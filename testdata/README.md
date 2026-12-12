@@ -17,6 +17,8 @@ and account id is synthetic. No real credentials appear anywhere in this tree.
 | `codex_wham_usage_numeric.json` | Same, with a numeric balance. |
 | `copilot_user*.json` | `GET /copilot_internal/user` shapes (paid with `quota_snapshots`; free with `limited_user_quotas` / `monthly_quotas`). Schema-derived. |
 | `deepseek_balance*.json` | `GET /user/balance` shape (string amounts). Schema-derived. |
+| `muse_auth.json` | Shape of Muse Code CLI's `~/.config/muse/auth.json` (schema v1, `providers.meta` with device-code `oauth` fields). Synthetic values. |
+| `muse_key*.json` | `POST /muse-code/key` shapes (active subscription with `subs_usage.window`/`weekly`, active with `subs_usage: null` when the 5-hour window is idle, and `is_subs_active: false`). Schema-derived; synthetic values. |
 
 ### Live captures, 2026-09-25 (tuna-os Hive production deployment)
 

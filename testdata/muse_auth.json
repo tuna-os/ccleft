@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "providers": {
+    "meta": {
+      "mechanism": "oauth",
+      "record_version": 1,
+      "obtained_via": "login",
+      "expires_at": 4102444800,
+      "access_token": "dca:synthetic-device-token",
+      "refresh_token": "synthetic-refresh-token",
+      "user_email": "muse-user@example.invalid",
+      "user_full_name": "Synthetic User"
+    }
+  }
+}

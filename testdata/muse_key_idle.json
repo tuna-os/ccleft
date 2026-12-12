@@ -1,0 +1,7 @@
+{
+  "require_payment": false,
+  "is_subs_active": true,
+  "user_email": "muse-user@example.invalid",
+  "subs_tier_name": "Muse Code Everyday Usage",
+  "subs_usage": null
+}

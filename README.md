@@ -51,7 +51,7 @@ Never post account credentials or API keys in issues or pull requests.
 | `kiro` | `POST q.us-east-1.amazonaws.com/` `X-Amz-Target: AmazonCodeWhispererService.GetUsageLimits`, `tokentype: API_KEY` | `KIRO_API_KEY` (`ksk_...`) | `plan` monthly credits (used = currentUsage − currentOverages, reset = `nextDateReset`; `daysUntilReset` ignored), `bonus:<code>`, `free_trial`, `overage` (only when enabled) | ok, limited (plan + bonus + enabled overage all gone), auth_required (AWS `AccessDeniedException` etc.), rate_limited (`ThrottlingException`), error |
 | `copilot` | `GET api.github.com/copilot_internal/user` | `Source.Credentials`, `COPILOT_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`, `~/.config/github-copilot/apps.json`, `~/.config/gh/hosts.yml` (plain-text only) | monthly `premium_interactions`, `chat`, `completions` (unlimited ones become notes); free tier from `limited_user_quotas`/`monthly_quotas` | ok, **limited when remaining ≤ 0**, unsupported (`no_copilot` on 404), auth_required, error |
 | `deepseek` | `GET api.deepseek.com/user/balance` | `DEEPSEEK_API_KEY` | `balance:<currency>` (does not reset) | ok, **exhausted** (≤ 0 or `is_available: false`), auth_required, error |
-| `muse` | none — reported locally | `META_API_KEY` | – | **unsupported** (`api_key_login`: API-key logins cannot read quota; device-code login is phase 2) |
+| `muse` | `POST api.meta.ai/muse-code/key` + `x-api-version: 1.0.0` | `~/.config/muse/auth.json` (`$MUSE_CONFIG_DIR`, `$XDG_CONFIG_HOME`, `$MUSE_AUTH_PATH`) OAuth `dca:` token (`muse login`); `META_API_KEY`/`MUSE_API_KEY` unsupported; macOS Keychain-only logins (`storage: "keychain"`) unreadable headlessly | `five_hour`, `weekly` (binding) | ok, limited, rate_limited, auth_required (`no_credentials` incl. keychain-only, `token_expired` transient, `login_expired`, `http_401`/`403`), unsupported (`api_key_login`, `no_subscription`, `payment_required`), error (`no_usage_windows` when 5h window idle, `schema`) |
 
 Implementation / test / live status:
 
@@ -64,7 +64,7 @@ Implementation / test / live status:
 | kiro | yes | yes (real capture, bonus/overage, AWS error) | **yes** (2026-09-24) |
 | copilot | yes | yes (paid, free, token files, 404, live over-quota capture) | **yes** (2026-09-25, individual plan) |
 | deepseek | yes | yes (ok, exhausted, live negative balance) | **yes** (2026-09-25) |
-| muse | yes (static verdict) | yes | – |
+| muse | yes | yes (auth.json, active, idle/null, no subscription, API-key, expiry, 401, 429) | – (schema-derived; awaiting live verification) |
 
 ## Reading
 
@@ -182,7 +182,7 @@ ccleft serve [--addr 127.0.0.1:9464] [--refresh 5m] [--tls-cert FILE --tls-key F
 
 - No `--home`: probes `$HOME` (CLI convenience only).
 - No `--provider`: auto-detects per home from files present (claude, codex,
-  agy, gemini, copilot-editor-token) plus API-key providers in the process env
+  agy, gemini, muse, copilot-editor-token) plus API-key providers in the process env
   (`KIRO_API_KEY`, `DEEPSEEK_API_KEY`, `META_API_KEY`, `COPILOT_GITHUB_TOKEN`).
   `GH_TOKEN`/gh `hosts.yml` alone does not trigger Copilot — ask for it with
   `--provider copilot`.
@@ -333,7 +333,7 @@ the fixture-based test setup.
 
 ## Phase 2
 
-- Muse device-code (OAuth) login quota; Gemini if Google reopens a quota API.
+- Gemini if Google reopens a quota API; Muse live verification of `POST api.meta.ai/muse-code/key`.
 - Copilot: resolve keyring-stored gh tokens; org-seat quotas.
 - Claude: optional status-line/HUD source to avoid the 429-prone endpoint.
 - Persist the last-good cache across restarts (small state file / configmap).
