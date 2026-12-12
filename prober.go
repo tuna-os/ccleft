@@ -45,7 +45,7 @@ func Probe(ctx context.Context, src Source) Reading { return DefaultProber.Probe
 // DefaultTimeouts are the per-provider probe deadlines.
 var DefaultTimeouts = map[Provider]time.Duration{
 	Claude: 20 * time.Second, Codex: 20 * time.Second, Kiro: 20 * time.Second,
-	Copilot: 20 * time.Second, DeepSeek: 20 * time.Second,
+	Copilot: 20 * time.Second, DeepSeek: 20 * time.Second, Muse: 20 * time.Second,
 	// agy boots a full CLI; 10s (Hive's old value) timed out routinely.
 	Agy: 90 * time.Second,
 }

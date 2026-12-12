@@ -17,7 +17,7 @@ func snippet(b []byte) string {
 }
 
 func maskSecrets(s string) string {
-	for _, pfx := range []string{"Bearer ", "ksk_", "sk-", "ghp_", "gho_", "ghu_", "github_pat_"} {
+	for _, pfx := range []string{"Bearer ", "ksk_", "sk-", "ghp_", "gho_", "ghu_", "github_pat_", "dca:", "LLM|", "LLM_"} {
 		for {
 			i := strings.Index(s, pfx)
 			if i < 0 {

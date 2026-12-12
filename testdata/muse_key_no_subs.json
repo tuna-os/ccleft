@@ -1,0 +1,6 @@
+{
+  "require_payment": false,
+  "is_subs_active": false,
+  "user_email": "muse-user@example.invalid",
+  "subs_usage": null
+}

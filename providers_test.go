@@ -650,3 +650,260 @@ func TestDeepSeek(t *testing.T) {
 		t.Fatalf("empty balance: %s", r.State)
 	}
 }
+
+// ---------------------------------------------------------------- Muse
+
+func TestMuseUsage(t *testing.T) {
+	u := newUpstream(t, serveJSON(200, fixture(t, "muse_key.json")))
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".config", "muse", "auth.json"), fixture(t, "muse_auth.json"))
+
+	r := testProber(Muse, u, nil).Probe(context.Background(), Source{Provider: Muse, Home: home})
+	if r.State != StateOK {
+		t.Fatalf("state = %s (%s: %s)", r.State, r.Cause, r.Message)
+	}
+	req, body := u.last()
+	if req.Method != http.MethodPost || req.URL.Path != "/muse-code/key" ||
+		req.Header.Get("Authorization") != "Bearer dca:synthetic-device-token" ||
+		req.Header.Get("x-api-version") != "1.0.0" ||
+		string(body) != "{}" {
+		t.Fatalf("bad request: %s %s headers=%v body=%q", req.Method, req.URL.Path, req.Header, string(body))
+	}
+	if r.Plan != "Muse Code Power Usage" || len(r.Account) != 16 {
+		t.Fatalf("plan/account = %q/%q", r.Plan, r.Account)
+	}
+	fh := findWindow(t, r, "five_hour")
+	if fh.Kind != KindFiveHour || !fh.Binding || !approx(*fh.UsedPct, 24) || !approx(*fh.RemainingPct, 76) ||
+		fh.ResetsAt == nil || fh.ResetsAt.Format(time.RFC3339) != "2026-09-24T22:00:00Z" {
+		t.Fatalf("five_hour = %+v", fh)
+	}
+	wk := findWindow(t, r, "weekly")
+	if wk.Kind != KindWeekly || !wk.Binding || !approx(*wk.UsedPct, 40) || !approx(*wk.RemainingPct, 60) ||
+		wk.ResetsAt == nil || wk.ResetsAt.Format(time.RFC3339) != "2026-09-27T19:00:00Z" {
+		t.Fatalf("weekly = %+v", wk)
+	}
+	// Inference key and payment card metadata from /muse-code/key must never surface.
+	for _, secret := range []string{"LLM|", "Visa-0000", "synthetic-device-token", "muse-user"} {
+		if strings.Contains(r.Message, secret) || strings.Contains(r.Plan, secret) || strings.Contains(r.Account, secret) {
+			t.Fatalf("reading leaked %q: %+v", secret, r)
+		}
+	}
+}
+
+func TestMuseLimitedAndEdgeResponses(t *testing.T) {
+	t.Run("limited when window hits 100%", func(t *testing.T) {
+		body := `{"is_subs_active":true,"subs_tier_name":"Muse Code High Usage","subs_usage":{"window":{"used_percent":100,"window_duration_mins":300,"resets_at":1790287200},"weekly":{"used_percent":15,"resets_at":1790535600}}}`
+		u := newUpstream(t, serveJSON(200, []byte(body)))
+		r := testProber(Muse, u, nil).Probe(context.Background(), Source{Provider: Muse, Credentials: "dca:synthetic"})
+		if r.State != StateLimited || r.Plan != "Muse Code High Usage" {
+			t.Fatalf("got %+v", r)
+		}
+	})
+
+	t.Run("idle null subs_usage is transient measurement gap", func(t *testing.T) {
+		u := newUpstream(t, serveJSON(200, fixture(t, "muse_key_idle.json")))
+		r := testProber(Muse, u, nil).Probe(context.Background(), Source{Provider: Muse, Credentials: "dca:synthetic"})
+		if r.State != StateError || r.Cause != "no_usage_windows" || !r.Transient() || r.Plan != "Muse Code Everyday Usage" {
+			t.Fatalf("idle response = %+v", r)
+		}
+	})
+
+	t.Run("no subscription and payment required are unsupported", func(t *testing.T) {
+		u := newUpstream(t, serveJSON(200, fixture(t, "muse_key_no_subs.json")))
+		r := testProber(Muse, u, nil).Probe(context.Background(), Source{Provider: Muse, Credentials: "dca:synthetic"})
+		if r.State != StateUnsupported || r.Cause != "no_subscription" || r.Transient() {
+			t.Fatalf("no_subs = %+v", r)
+		}
+
+		u2 := newUpstream(t, serveJSON(200, []byte(`{"require_payment":true,"is_subs_active":false}`)))
+		r = testProber(Muse, u2, nil).Probe(context.Background(), Source{Provider: Muse, Credentials: "dca:synthetic"})
+		if r.State != StateUnsupported || r.Cause != "payment_required" || r.Transient() {
+			t.Fatalf("payment_required = %+v", r)
+		}
+	})
+
+	t.Run("unrecognized schema", func(t *testing.T) {
+		for _, body := range []string{`{}`, `{"is_subs_active":true,"subs_usage":{}}`} {
+			u := newUpstream(t, serveJSON(200, []byte(body)))
+			r := testProber(Muse, u, nil).Probe(context.Background(), Source{Provider: Muse, Credentials: "dca:synthetic"})
+			if r.State != StateError || r.Cause != "schema" {
+				t.Fatalf("body %s -> %+v", body, r)
+			}
+		}
+	})
+
+	t.Run("http 401 and 429 and secret redaction", func(t *testing.T) {
+		u401 := newUpstream(t, serveJSON(401, []byte(`{"error":"bad dca:SECRET_TOKEN and LLM|SECRET_KEY"}`)))
+		r := testProber(Muse, u401, nil).Probe(context.Background(), Source{Provider: Muse, Credentials: "dca:synthetic"})
+		if r.State != StateAuthRequired || r.Cause != "http_401" || !strings.Contains(r.Message, "muse login") {
+			t.Fatalf("401 = %+v", r)
+		}
+		if strings.Contains(r.Message, "SECRET_TOKEN") || strings.Contains(r.Message, "SECRET_KEY") {
+			t.Fatalf("secret leaked in message: %q", r.Message)
+		}
+
+		u429 := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Retry-After", "45")
+			w.WriteHeader(429)
+			_, _ = w.Write([]byte(`{"error":"rate limited"}`))
+		})
+		r = testProber(Muse, u429, nil).Probe(context.Background(), Source{Provider: Muse, Credentials: "dca:synthetic"})
+		if r.State != StateRateLimited || r.Cause != "http_429" || r.RetryAt == nil || !r.Transient() {
+			t.Fatalf("429 = %+v", r)
+		}
+	})
+}
+
+func TestMuseIdentifyPathsAndStates(t *testing.T) {
+	u := newUpstream(t, serveJSON(200, fixture(t, "muse_key.json")))
+	p := testProber(Muse, u, nil)
+
+	// DetectHome and XDG_CONFIG_HOME / MUSE_CONFIG_DIR / MUSE_AUTH_PATH overrides.
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".config", "muse", "auth.json"), fixture(t, "muse_auth.json"))
+	if got := DetectHome(home, nil); len(got) != 1 || got[0].Provider != Muse {
+		t.Fatalf("DetectHome = %+v, want [muse]", got)
+	}
+
+	xdg := t.TempDir()
+	writeFile(t, filepath.Join(xdg, "muse", "auth.json"), fixture(t, "muse_auth.json"))
+	if got := DetectHome(t.TempDir(), map[string]string{"XDG_CONFIG_HOME": xdg}); len(got) != 1 || got[0].Provider != Muse {
+		t.Fatalf("DetectHome XDG = %+v", got)
+	}
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: t.TempDir(), Env: map[string]string{"XDG_CONFIG_HOME": xdg}}); r.State != StateOK {
+		t.Fatalf("XDG probe = %+v", r)
+	}
+
+	cfgDir := t.TempDir()
+	writeFile(t, filepath.Join(cfgDir, "auth.json"), fixture(t, "muse_auth.json"))
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: t.TempDir(), Env: map[string]string{"MUSE_CONFIG_DIR": cfgDir}}); r.State != StateOK {
+		t.Fatalf("MUSE_CONFIG_DIR probe = %+v", r)
+	}
+
+	authFile := filepath.Join(t.TempDir(), "custom.json")
+	writeFile(t, authFile, fixture(t, "muse_auth.json"))
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: t.TempDir(), Env: map[string]string{"MUSE_AUTH_PATH": authFile}}); r.State != StateOK {
+		t.Fatalf("MUSE_AUTH_PATH probe = %+v", r)
+	}
+
+	// Homes sharing the same user_email produce the same account fingerprint even with different tokens.
+	otherHome := t.TempDir()
+	writeFile(t, filepath.Join(otherHome, ".config", "muse", "auth.json"), map[string]any{
+		"schema_version": 1,
+		"providers": map[string]any{
+			"meta": map[string]any{
+				"mechanism":    "oauth",
+				"access_token": "dca:other-token",
+				"user_email":   "MUSE-USER@EXAMPLE.INVALID",
+			},
+		},
+	})
+	acct1, _ := p.Identify(Source{Provider: Muse, Home: home})
+	acct2, _ := p.Identify(Source{Provider: Muse, Home: otherHome})
+	if acct1 == "" || acct1 != acct2 {
+		t.Fatalf("email fingerprint mismatch: %q vs %q", acct1, acct2)
+	}
+
+	// Keychain-only metadata (no inline token) reports no_credentials without hitting upstream.
+	beforeCalls := u.calls.Load()
+	kcHome := t.TempDir()
+	writeFile(t, filepath.Join(kcHome, ".config", "muse", "auth.json"), `{"schema_version":1,"providers":{"meta":{"mechanism":"oauth","storage":"keychain"}}}`)
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: kcHome}); r.State != StateAuthRequired || r.Cause != "no_credentials" || !strings.Contains(r.Message, "keychain") {
+		t.Fatalf("keychain-only = %+v", r)
+	}
+
+	// Expired token with refresh token -> transient token_expired; without -> login_expired.
+	expHome := t.TempDir()
+	writeFile(t, filepath.Join(expHome, ".config", "muse", "auth.json"), map[string]any{
+		"schema_version": 1,
+		"providers": map[string]any{
+			"meta": map[string]any{
+				"mechanism":     "oauth",
+				"access_token":  "dca:expired",
+				"refresh_token": "ref",
+				"expires_at":    testNow.Add(-time.Minute).Unix(),
+			},
+		},
+	})
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: expHome}); r.State != StateAuthRequired || r.Cause != "token_expired" || !r.Transient() {
+		t.Fatalf("token_expired = %+v", r)
+	}
+
+	expNoRefHome := t.TempDir()
+	writeFile(t, filepath.Join(expNoRefHome, ".config", "muse", "auth.json"), map[string]any{
+		"schema_version": 1,
+		"providers": map[string]any{
+			"meta": map[string]any{
+				"mechanism":    "oauth",
+				"access_token": "dca:expired",
+				"expires_at":   testNow.Unix(),
+			},
+		},
+	})
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: expNoRefHome}); r.State != StateAuthRequired || r.Cause != "login_expired" || r.Transient() {
+		t.Fatalf("login_expired = %+v", r)
+	}
+
+	// API-key logins (auth.json api_key, Source.Credentials without dca:, oauth LLM| token).
+	apiHome := t.TempDir()
+	writeFile(t, filepath.Join(apiHome, ".config", "muse", "auth.json"), `{"schema_version":1,"providers":{"meta":{"api_key":"LLM_stored_key"}}}`)
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: apiHome}); r.State != StateUnsupported || r.Cause != "api_key_login" {
+		t.Fatalf("stored api_key = %+v", r)
+	}
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Credentials: "LLM_override"}); r.State != StateUnsupported || r.Cause != "api_key_login" {
+		t.Fatalf("credentials api_key = %+v", r)
+	}
+	wrongKindHome := t.TempDir()
+	writeFile(t, filepath.Join(wrongKindHome, ".config", "muse", "auth.json"), `{"schema_version":1,"providers":{"meta":{"mechanism":"oauth","access_token":"LLM|wrong"}}}`)
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: wrongKindHome}); r.State != StateUnsupported || r.Cause != "api_key_login" {
+		t.Fatalf("oauth LLM| = %+v", r)
+	}
+	if u.calls.Load() != beforeCalls {
+		t.Fatalf("local identify failures hit upstream %d times", u.calls.Load()-beforeCalls)
+	}
+
+	// Unsupported schema_version, malformed JSON, and non-dca oauth token.
+	badVer := t.TempDir()
+	writeFile(t, filepath.Join(badVer, ".config", "muse", "auth.json"), `{"schema_version":99}`)
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: badVer}); r.State != StateAuthRequired || r.Cause != "no_credentials" {
+		t.Fatalf("bad schema_version = %+v", r)
+	}
+	malformed := t.TempDir()
+	writeFile(t, filepath.Join(malformed, ".config", "muse", "auth.json"), `{`)
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: malformed}); r.State != StateAuthRequired || r.Cause != "no_credentials" {
+		t.Fatalf("malformed json = %+v", r)
+	}
+	badPrefix := t.TempDir()
+	writeFile(t, filepath.Join(badPrefix, ".config", "muse", "auth.json"), `{"schema_version":1,"providers":{"meta":{"mechanism":"oauth","access_token":"opaque-token"}}}`)
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: badPrefix}); r.State != StateAuthRequired || r.Cause != "invalid_credentials" {
+		t.Fatalf("non-dca token = %+v", r)
+	}
+}
+
+func TestMuseClientStaleOnIdleNullSubsUsage(t *testing.T) {
+	clk := &clock{t: testNow}
+	var call int
+	u := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		call++
+		w.Header().Set("Content-Type", "application/json")
+		if call == 1 {
+			_, _ = w.Write(fixture(t, "muse_key.json"))
+			return
+		}
+		_, _ = w.Write(fixture(t, "muse_key_idle.json"))
+	})
+	p := testProber(Muse, u, clk)
+	c := NewClient(p)
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".config", "muse", "auth.json"), fixture(t, "muse_auth.json"))
+
+	r1 := c.Get(context.Background(), Source{Provider: Muse, Home: home})
+	if r1.State != StateOK || r1.Stale || len(r1.Windows) != 2 {
+		t.Fatalf("first reading = %+v", r1)
+	}
+	clk.Advance(2 * time.Minute)
+	r2 := c.Get(context.Background(), Source{Provider: Muse, Home: home})
+	if !r2.Stale || r2.State != StateOK || r2.Cause != "no_usage_windows" || len(r2.Windows) != 2 {
+		t.Fatalf("idle after good reading should serve stale last-good: %+v", r2)
+	}
+}

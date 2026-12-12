@@ -12,9 +12,6 @@ import (
 // reports that as state "unsupported" without calling the API (every call
 // would fail the same way). Gemini API keys have per-project rate limits
 // that no endpoint exposes, so they are unsupported too.
-//
-// Muse (Meta Muse Spark): API-key logins cannot read the subscription quota.
-// The device-code (OAuth) login exposes one; supporting it is phase-2 work.
 
 var errGeminiShutdown = errors.New("Google shut down quota reads for Gemini CLI personal OAuth in June 2026: loadCodeAssist returns UNSUPPORTED_CLIENT and retrieveUserQuota returns PERMISSION_DENIED; no remaining-quota source exists for this login type")
 
@@ -24,9 +21,6 @@ func init() {
 		keys:   []string{"GEMINI_API_KEY", "GOOGLE_API_KEY"},
 		dirs:   []string{"GEMINI_CLI_HOME"},
 		detect: func(src Source) bool { return fileExists(geminiOAuthPath(src)) },
-	}})
-	register(Muse, impl{identify: museIdentify, fetch: unreachableFetch, cred: credentialSpec{
-		order: 7, keys: []string{"META_API_KEY", "MUSE_API_KEY"}, envOnly: true, envDetect: []string{"META_API_KEY", "MUSE_API_KEY"},
 	}})
 }
 
@@ -53,14 +47,5 @@ func geminiIdentify(p *Prober, src Source) (credential, *Reading) {
 		return c, &r
 	}
 	r := fail(Gemini, StateAuthRequired, "no_credentials", fmt.Errorf("%w: no ~/.gemini/oauth_creds.json or GEMINI_API_KEY", ErrNoCredentials))
-	return credential{}, &r
-}
-
-func museIdentify(p *Prober, src Source) (credential, *Reading) {
-	if k := firstNonEmpty(src.Credentials, src.env("META_API_KEY"), src.env("MUSE_API_KEY")); k != "" {
-		r := fail(Muse, StateUnsupported, "api_key_login", errors.New("Muse API-key logins cannot read the subscription quota; only the device-code (OAuth) login exposes it (not yet implemented)"))
-		return credential{account: fingerprint(Muse, "key:"+k)}, &r
-	}
-	r := fail(Muse, StateAuthRequired, "no_credentials", fmt.Errorf("%w: no META_API_KEY", ErrNoCredentials))
 	return credential{}, &r
 }
