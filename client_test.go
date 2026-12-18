@@ -204,6 +204,16 @@ func TestFlexNumAndRetryAfterAndTime(t *testing.T) {
 	if ParseRetryAfter("soon", testNow) != 0 || ParseRetryAfter("", testNow) != 0 {
 		t.Fatal("garbage must be 0")
 	}
+	for _, in := range []string{"Inf", "NaN"} {
+		if d := ParseRetryAfter(in, testNow); d != 0 {
+			t.Fatalf("%s = %v, want 0", in, d)
+		}
+	}
+	for _, in := range []string{"1e30", "9223372036854775807"} {
+		if d := ParseRetryAfter(in, testNow); d != maxRetryAfter {
+			t.Fatalf("%s = %v, want %v", in, d, maxRetryAfter)
+		}
+	}
 	for in, want := range map[any]int64{"2026-09-27T16:00:00.412354+00:00": 1790524800, 1790812800.0: 1790812800, 1790812800000.0: 1790812800, "1790812800": 1790812800} {
 		if got := parseTime(in); got == nil || got.Unix() != want {
 			t.Fatalf("parseTime(%v) = %v", in, got)
