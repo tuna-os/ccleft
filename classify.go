@@ -2,6 +2,7 @@ package ccleft
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -162,8 +163,11 @@ func ParseRetryAfter(v string, now time.Time) time.Duration {
 		return 0
 	}
 	if n, err := strconv.ParseFloat(v, 64); err == nil {
-		if n <= 0 {
+		if !(n > 0) { // also rejects NaN
 			return 0
+		}
+		if n >= float64(math.MaxInt64)/float64(time.Second) {
+			return time.Duration(math.MaxInt64)
 		}
 		return time.Duration(n * float64(time.Second))
 	}
