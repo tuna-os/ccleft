@@ -2,6 +2,8 @@ package ccleft
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -79,4 +81,43 @@ func FuzzParseRetryAfter(f *testing.F) {
 			t.Fatalf("duration %v out of range for %q", d, s)
 		}
 	})
+}
+
+// decodeProviderPayload runs b through each provider's decoder and parser,
+// the way the matching fetch does after the HTTP call.
+func decodeProviderPayload(_ *testing.T, b []byte) {
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(b, &raw) == nil {
+		_, _ = parseClaudeUsage(raw)
+	}
+	var cu codexUsage
+	if json.Unmarshal(b, &cu) == nil {
+		_ = parseCodexUsage(cu, time.Unix(1_700_000_000, 0))
+	}
+	var pu copilotUser
+	if json.Unmarshal(b, &pu) == nil {
+		_ = parseCopilotUser(pu)
+	}
+	var db deepSeekBalance
+	if json.Unmarshal(b, &db) == nil {
+		_ = parseDeepSeekBalance(db)
+	}
+	var kr kiroResp
+	if json.Unmarshal(b, &kr) == nil {
+		_ = parseKiroUsage(kr)
+	}
+	_ = parseAgyUsage(b)
+}
+
+func FuzzProviderDecoders(f *testing.F) {
+	files, _ := filepath.Glob("testdata/*.json")
+	for _, fn := range files {
+		if b, err := os.ReadFile(fn); err == nil {
+			f.Add(b)
+		}
+	}
+	for _, s := range []string{`{}`, `null`, `[]`, `{"status":"ERROR","response":"x"}`} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(decodeProviderPayload)
 }
