@@ -61,6 +61,7 @@ func TestBuildSourcesHomes(t *testing.T) {
 			Provider: ccleft.Claude,
 			Home:     filepath.Join(selfHome, "workspace"),
 			Label:    "expanded",
+			Agent:    "expanded",
 			Env: map[string]string{
 				"PATH":              "/synthetic/bin",
 				"CLAUDE_CONFIG_DIR": "/home-specific/claude",
@@ -71,6 +72,7 @@ func TestBuildSourcesHomes(t *testing.T) {
 			Provider: ccleft.Claude,
 			Home:     selfHome,
 			Label:    "self",
+			Agent:    "self",
 			Env: map[string]string{
 				"PATH":              "/synthetic/bin",
 				"CODEX_HOME":        "/home-specific/codex",
@@ -81,6 +83,7 @@ func TestBuildSourcesHomes(t *testing.T) {
 			Provider: ccleft.Copilot,
 			Home:     selfHome,
 			Label:    "self",
+			Agent:    "self",
 			Env: map[string]string{
 				"PATH":                 "/synthetic/bin",
 				"CODEX_HOME":           "/home-specific/codex",
@@ -194,6 +197,7 @@ func TestBuildSourcesExtraCredentials(t *testing.T) {
 			Provider:    ccleft.Kiro,
 			Home:        "/synthetic/env-home",
 			Label:       "env-credentials",
+			Agent:       "env-credentials",
 			Env:         map[string]string{"PATH": "/source/bin", "CUSTOM_SETTING": "custom-value"},
 			Credentials: "synthetic-env-secret",
 		},
@@ -201,6 +205,7 @@ func TestBuildSourcesExtraCredentials(t *testing.T) {
 			Provider:    ccleft.DeepSeek,
 			Home:        "/synthetic/file-home",
 			Label:       "file-credentials",
+			Agent:       "file-credentials",
 			Env:         map[string]string{"PATH": "/synthetic/bin"},
 			Credentials: "synthetic-file-secret",
 		},

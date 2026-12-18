@@ -164,3 +164,22 @@ func TestClientMinIntervalPrecedence(t *testing.T) {
 		t.Fatalf("fallback: got %v, want 1m", got)
 	}
 }
+
+func TestMergeCollectsAgentsOfOneAccount(t *testing.T) {
+	srcs := []Source{{Home: "/h/a", Agent: "zed"}, {Home: "/h/b", Agent: "amy"}, {Home: "/h/c", Agent: "zed"}, {Home: "/h/d"}}
+	rs := make([]Reading, len(srcs))
+	for i := range rs {
+		rs[i] = Reading{Provider: Claude, Account: "acct", State: StateOK}
+	}
+	out := Merge(srcs, rs)
+	if len(out) != 1 {
+		t.Fatalf("got %d readings, want 1", len(out))
+	}
+	if got := out[0].Agents; len(got) != 2 || got[0] != "amy" || got[1] != "zed" {
+		t.Fatalf("Agents = %v, want [amy zed]", got)
+	}
+	out = Merge([]Source{{Home: "/h/a"}}, rs[:1])
+	if out[0].Agents != nil {
+		t.Fatalf("Agents = %v, want nil when unconfigured", out[0].Agents)
+	}
+}

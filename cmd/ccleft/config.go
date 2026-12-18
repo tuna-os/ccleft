@@ -46,6 +46,7 @@ type Config struct {
 type HomeConfig struct {
 	Path      string            `yaml:"path"`
 	Label     string            `yaml:"label"`
+	Agent     string            `yaml:"agent"`
 	Providers []string          `yaml:"providers"`
 	Env       map[string]string `yaml:"env"`
 }
@@ -54,6 +55,7 @@ type SourceConf struct {
 	Provider        string            `yaml:"provider"`
 	Home            string            `yaml:"home"`
 	Label           string            `yaml:"label"`
+	Agent           string            `yaml:"agent"`
 	Env             map[string]string `yaml:"env"`
 	CredentialsEnv  string            `yaml:"credentials_env"`
 	CredentialsFile string            `yaml:"credentials_file"`
@@ -166,6 +168,7 @@ func buildSources(pl plan) ([]ccleft.Source, error) {
 		if len(filter) == 0 {
 			for _, s := range ccleft.DetectHome(home, env) {
 				s.Label = h.Label
+				s.Agent = agentName(h.Agent, h.Label)
 				out = append(out, s)
 			}
 			continue
@@ -178,7 +181,7 @@ func buildSources(pl plan) ([]ccleft.Source, error) {
 			if takesKeyEnv(p) {
 				e = merge(env, keyEnv)
 			}
-			out = append(out, ccleft.Source{Provider: p, Home: home, Env: e, Label: h.Label})
+			out = append(out, ccleft.Source{Provider: p, Home: home, Env: e, Label: h.Label, Agent: agentName(h.Agent, h.Label)})
 		}
 	}
 	if pl.envProviders {
@@ -200,7 +203,7 @@ func buildSources(pl plan) ([]ccleft.Source, error) {
 		if !want(p, pl.providers) {
 			continue
 		}
-		s := ccleft.Source{Provider: p, Home: sc.Home, Env: merge(map[string]string{"PATH": path}, sc.Env), Label: sc.Label}
+		s := ccleft.Source{Provider: p, Home: sc.Home, Env: merge(map[string]string{"PATH": path}, sc.Env), Label: sc.Label, Agent: agentName(sc.Agent, sc.Label)}
 		switch {
 		case sc.CredentialsEnv != "":
 			s.Credentials = strings.TrimSpace(os.Getenv(sc.CredentialsEnv))
@@ -228,4 +231,13 @@ func merge(a, b map[string]string) map[string]string {
 		m[k] = v
 	}
 	return m
+}
+
+// agentName is the agent identity of a home or source: its explicit agent,
+// else its label.
+func agentName(agent, label string) string {
+	if agent != "" {
+		return agent
+	}
+	return label
 }

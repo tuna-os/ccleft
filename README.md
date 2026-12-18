@@ -73,6 +73,7 @@ Implementation / test / live status:
   "provider": "claude",
   "account": "f9794d5bc42b675d",   // sha256("ccleft\0provider\0identity")[:16] — non-secret, stable
   "homes": ["/data/home", "/home/agent2"],  // every home that resolved to this account
+  "agents": ["agent1", "agent2"],   // optional: sorted agent names of those homes (only when configured)
   "state": "ok",                    // ok|limited|exhausted|rate_limited|auth_required|unsupported|error
   "cause": "",                      // machine code on non-ok / stale: http_429, token_expired, schema, api_shutdown...
   "message": "",                    // human detail incl. the upstream error text — never swallowed
@@ -216,6 +217,12 @@ never inlined; unknown keys are rejected.
 | `ccleft_last_refresh_timestamp_seconds` | – |
 | `ccleft_upstream_requests_total` (counter) | provider, state, cause — one per upstream HTTP request / agy run; cache, min-interval and backoff answers are not counted |
 
+When a home or source sets `agent:` (default: its `label`), every series
+above except `ccleft_last_refresh_timestamp_seconds` and
+`ccleft_upstream_requests_total` also carries an `agent` label: the reading's
+sorted agent names joined with `,` when several homes share one account.
+Without any agent the label is absent and output is unchanged.
+
 Example alert: `min by (provider, account) (ccleft_remaining_ratio{binding="true"}) < 0.1`.
 
 Upstream load: `sum by (provider) (increase(ccleft_upstream_requests_total[1h]))`;
@@ -299,6 +306,24 @@ volumes:
   `(provider, account)` readings: `remaining_pct` of the binding window,
   `resets_at`, `state`, `stale`. Homes sharing an account arrive pre-merged in
   `homes`, which maps directly onto pool membership.
+
+### Consumer contract: is an agent frozen?
+
+Identify the agent via `agents` (or the `agent` label), then decide from the
+reading. `limited`/`exhausted` is the only takeover signal.
+
+| `state` | `stale` | Frozen? | What to do |
+|---|---|---|---|
+| `limited` (binding window used up) | false | **yes** | Take over; the agent resumes at the binding window's `resets_at`. |
+| `exhausted` (non-resetting pool used up) | false | **yes** | Take over; no automatic reset, `resets_at` may be absent. |
+| `limited` / `exhausted` | true | last known yes | Cached last-good value; decide by age of `fetched_at`. |
+| `ok` | false | no | Keep going. |
+| `rate_limited` | – | **no** | The quota endpoint throttled ccleft; says nothing about quota. Retry at `retry_at`. |
+| `auth_required` | – | **no** (unknown) | Credentials missing, expired or rejected; fix login. Never treat as frozen or as headroom. |
+| `unsupported`, `error` | – | **no** (unknown) | Measurement failed; hold. |
+
+Several homes of one account may belong to different agents; all names are
+listed, so the account's freeze applies to each of them.
 
 ## Security
 

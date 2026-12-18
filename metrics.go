@@ -45,6 +45,9 @@ func WritePrometheus(w io.Writer, rs []Reading) error {
 	}
 	for _, r := range rs {
 		acct := [][2]string{{"provider", string(r.Provider)}, {"account", r.Account}}
+		if len(r.Agents) > 0 {
+			acct = append(acct, [2]string{"agent", strings.Join(r.Agents, ",")})
+		}
 		for _, st := range States {
 			v := 0.0
 			if r.State == st {
