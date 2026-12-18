@@ -21,6 +21,7 @@ min_interval:
 # Agent homes. Omit `providers` to auto-detect from the files present.
 homes:
   - path: /data/home
+    agent: agent1   # optional; defaults to label. Echoed as `agents` in /readings and an `agent` metrics label
     label: hive-shared
   - path: /home/agent2
     label: agent2

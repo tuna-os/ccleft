@@ -30,6 +30,8 @@ type Source struct {
 	Credentials string `json:"-" yaml:"-"`
 	// Label is a free-form display name (optional).
 	Label string `json:"label,omitempty" yaml:"label,omitempty"`
+	// Agent is an optional stable agent identity echoed in Reading.Agents.
+	Agent string `json:"agent,omitempty" yaml:"agent,omitempty"`
 }
 
 func (s Source) env(k string) string {

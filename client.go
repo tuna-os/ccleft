@@ -336,6 +336,10 @@ func cloneReading(r Reading) Reading {
 		r.Windows = []Window{}
 	}
 	r.Homes = append([]string(nil), r.Homes...)
+	r.Agents = append([]string(nil), r.Agents...)
+	if len(r.Agents) == 0 {
+		r.Agents = nil
+	}
 	return r
 }
 
@@ -379,17 +383,24 @@ func Merge(srcs []Source, rs []Reading) []Reading {
 			key = fmt.Sprintf("%s//%d", r.Provider, i)
 		}
 		if j, ok := idx[key]; ok {
-			homes := out[j].Homes
+			homes, agents := out[j].Homes, out[j].Agents
 			if !contains(homes, where) {
 				homes = append(homes, where)
+			}
+			if a := srcs[i].Agent; a != "" && !contains(agents, a) {
+				agents = append(agents, a)
 			}
 			if mergeRank(r) > mergeRank(out[j]) {
 				out[j] = r
 			}
-			out[j].Homes = homes
+			out[j].Homes, out[j].Agents = homes, agents
 			continue
 		}
 		r.Homes = []string{where}
+		r.Agents = nil
+		if a := srcs[i].Agent; a != "" {
+			r.Agents = []string{a}
+		}
 		idx[key] = len(out)
 		out = append(out, r)
 	}
@@ -405,6 +416,7 @@ func Merge(srcs []Source, rs []Reading) []Reading {
 	})
 	for i := range out {
 		sort.Strings(out[i].Homes)
+		sort.Strings(out[i].Agents)
 	}
 	return out
 }

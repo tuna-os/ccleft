@@ -155,7 +155,10 @@ type Reading struct {
 	// Homes lists every source home that resolved to this account (filled by
 	// Client.GetAll).
 	Homes []string `json:"homes,omitempty"`
-	State State    `json:"state"`
+	// Agents lists the distinct agent names of every source that resolved to
+	// this account, sorted. Empty unless a source configures an agent.
+	Agents []string `json:"agents,omitempty"`
+	State  State    `json:"state"`
 	// Cause is a short machine-readable reason ("http_429", "no_credentials",
 	// "token_expired", "schema", "api_key_login", ...). Set on every non-ok
 	// state and on stale readings; free of secrets.
