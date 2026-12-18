@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 )
 
 func FuzzFlexNum(f *testing.F) {
@@ -35,8 +34,6 @@ func FuzzParseTime(f *testing.F) {
 	})
 }
 
-var secretPrefixes = []string{"Bearer ", "ksk_", "sk-", "ghp_", "gho_", "ghu_", "github_pat_"}
-
 func FuzzMaskSecrets(f *testing.F) {
 	for _, s := range []string{"Authorization: Bearer abc.def", `{"k":"sk-abc123","x":1}`, "ghp_abc,gho_def ghu_x", "github_pat_11AAA", "ksk_zzz", "Bearer ", "plain"} {
 		f.Add(s)
@@ -65,15 +62,10 @@ func FuzzSnippet(f *testing.F) {
 	f.Add([]byte("\n\t  \x00\xff"))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		out := snippet(b)
-		// 300 bytes + ellipsis (3 bytes); masking only shrinks a masked token
-		// to "<redacted>" (10 bytes), so allow for one per 3+ bytes.
-		if len(out) > 303+len(b) {
-			t.Fatalf("unbounded snippet: %d bytes", len(out))
-		}
-		if len(b) > 0 && len(out) > 3*303 {
+		// 300 bytes + ellipsis, with each 3-byte prefix possibly masked to 10.
+		if len(out) > 1024 {
 			t.Fatalf("snippet too long: %d bytes", len(out))
 		}
-		_ = utf8.ValidString(out)
 	})
 }
 
@@ -83,8 +75,8 @@ func FuzzParseRetryAfter(f *testing.F) {
 	}
 	now := time.Date(2026, 10, 21, 7, 0, 0, 0, time.UTC)
 	f.Fuzz(func(t *testing.T, s string) {
-		if d := ParseRetryAfter(s, now); d < 0 {
-			t.Fatalf("negative duration %v for %q", d, s)
+		if d := ParseRetryAfter(s, now); d < 0 || d > maxRetryAfter {
+			t.Fatalf("duration %v out of range for %q", d, s)
 		}
 	})
 }

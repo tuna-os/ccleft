@@ -155,6 +155,10 @@ func classifyHTTP(pr Provider, resp *http.Response, body []byte, now time.Time) 
 	return r
 }
 
+// maxRetryAfter caps an upstream Retry-After: an absurd value must not
+// suppress polling indefinitely.
+const maxRetryAfter = 24 * time.Hour
+
 // ParseRetryAfter parses a Retry-After header (delta-seconds or HTTP-date).
 // Returns 0 when absent or unparseable.
 func ParseRetryAfter(v string, now time.Time) time.Duration {
@@ -163,16 +167,26 @@ func ParseRetryAfter(v string, now time.Time) time.Duration {
 		return 0
 	}
 	if n, err := strconv.ParseFloat(v, 64); err == nil {
-		if !(n > 0) { // also rejects NaN
+		if !(n > 0) || math.IsInf(n, 0) { // also rejects NaN
 			return 0
 		}
-		if n >= float64(math.MaxInt64)/float64(time.Second) {
-			return time.Duration(math.MaxInt64)
+		if n >= maxRetryAfter.Seconds() {
+			return maxRetryAfter
 		}
-		return time.Duration(n * float64(time.Second))
+		d := time.Duration(n * float64(time.Second))
+		if d < 0 {
+			return 0
+		}
+		if d > maxRetryAfter {
+			return maxRetryAfter
+		}
+		return d
 	}
 	if t, err := http.ParseTime(v); err == nil {
 		if d := t.Sub(now); d > 0 {
+			if d > maxRetryAfter {
+				return maxRetryAfter
+			}
 			return d
 		}
 	}
