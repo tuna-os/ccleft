@@ -83,6 +83,7 @@ func TestBuildSourcesHomes(t *testing.T) {
 			Provider: ccleft.Muse,
 			Home:     selfHome,
 			Label:    "self",
+			Agent:    "self",
 			Env: map[string]string{
 				"PATH":                 "/synthetic/bin",
 				"CODEX_HOME":           "/home-specific/codex",
