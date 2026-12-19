@@ -35,6 +35,7 @@ const (
 	Copilot  Provider = "copilot"  // GitHub Copilot
 	DeepSeek Provider = "deepseek" // DeepSeek API prepaid balance
 	Muse     Provider = "muse"     // Meta Muse Spark
+	OpenCode Provider = "opencode" // opencode (static unmetered verdict)
 )
 
 // Providers lists every provider ccleft knows, in canonical order.

@@ -8,7 +8,7 @@ import "sort"
 // and nowhere else.
 type credentialSpec struct {
 	// order fixes the detection order (Claude, Codex, Agy, Gemini, Kiro,
-	// DeepSeek, Muse, Copilot).
+	// DeepSeek, Muse, Copilot, OpenCode).
 	order int
 	// keys are the credential environment variables identify reads.
 	keys []string

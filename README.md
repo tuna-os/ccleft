@@ -52,6 +52,7 @@ Never post account credentials or API keys in issues or pull requests.
 | `copilot` | `GET api.github.com/copilot_internal/user` | `Source.Credentials`, `COPILOT_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`, `~/.config/github-copilot/apps.json`, `~/.config/gh/hosts.yml` (plain-text only) | monthly `premium_interactions`, `chat`, `completions` (unlimited ones become notes); free tier from `limited_user_quotas`/`monthly_quotas` | ok, **limited when remaining ≤ 0**, unsupported (`no_copilot` on 404), auth_required, error |
 | `deepseek` | `GET api.deepseek.com/user/balance` | `DEEPSEEK_API_KEY` | `balance:<currency>` (does not reset) | ok, **exhausted** (≤ 0 or `is_available: false`), auth_required, error |
 | `muse` | `POST api.meta.ai/muse-code/key` + `x-api-version: 1.0.0` | `~/.config/muse/auth.json` (`$MUSE_CONFIG_DIR`, `$XDG_CONFIG_HOME`, `$MUSE_AUTH_PATH`) OAuth `dca:` token (`muse login`); `META_API_KEY`/`MUSE_API_KEY` unsupported; macOS Keychain-only logins (`storage: "keychain"`) unreadable headlessly | `five_hour`, `weekly` (binding) | ok, limited, rate_limited, auth_required (`no_credentials` incl. keychain-only, `token_expired` transient, `login_expired`, `http_401`/`403`), unsupported (`api_key_login`, `no_subscription`, `payment_required`), error (`no_usage_windows` when 5h window idle, `schema`) |
+| `opencode` | none — reported locally | `~/.local/share/opencode/auth.json` or `~/.config/opencode/opencode.json[c]` (`XDG_DATA_HOME`/`XDG_CONFIG_HOME` honoured); contents are never read | – | **unsupported** (`unmetered`: no quota source exists, not even for the free Zen models; shown so the lane is visible) |
 
 Implementation / test / live status:
 
@@ -65,6 +66,7 @@ Implementation / test / live status:
 | copilot | yes | yes (paid, free, token files, 404, live over-quota capture) | **yes** (2026-09-25, individual plan) |
 | deepseek | yes | yes (ok, exhausted, live negative balance) | **yes** (2026-09-25) |
 | muse | yes | yes (auth.json, active, idle/null, no subscription, API-key, expiry, 401, 429) | – (schema-derived; awaiting live verification) |
+| opencode | yes (static verdict) | yes | – |
 
 ## Reading
 
@@ -355,6 +357,10 @@ listed, so the account's freeze applies to each of them.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local build/test/lint commands and
 the fixture-based test setup.
+
+## GNOME Shell extension
+
+`contrib/gnome-shell-extension/` holds a top-bar indicator that reads `/readings` from a configurable URL. See its README.
 
 ## Phase 2
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.ccleft" path="/org/gnome/shell/extensions/ccleft/">
+    <key name="url" type="s">
+      <default>'http://127.0.0.1:9464/readings'</default>
+      <summary>ccleft /readings URL</summary>
+      <description>Full URL of a `ccleft serve` /readings endpoint, for example http://100.x.y.z:9464/readings on a tailnet.</description>
+    </key>
+    <key name="refresh-seconds" type="i">
+      <default>60</default>
+      <range min="10" max="3600"/>
+      <summary>Refresh interval in seconds</summary>
+    </key>
+  </schema>
+</schemalist>
