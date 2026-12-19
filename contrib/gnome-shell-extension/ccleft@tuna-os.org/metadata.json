@@ -1,0 +1,8 @@
+{
+  "uuid": "ccleft@tuna-os.org",
+  "name": "ccleft quota",
+  "description": "Top-bar indicator for the AI-agent quota served by `ccleft serve` (/readings).",
+  "shell-version": ["45", "46", "47", "48", "49"],
+  "settings-schema": "org.gnome.shell.extensions.ccleft",
+  "url": "https://github.com/tuna-os/ccleft"
+}

@@ -51,6 +51,7 @@ Never post account credentials or API keys in issues or pull requests.
 | `kiro` | `POST q.us-east-1.amazonaws.com/` `X-Amz-Target: AmazonCodeWhispererService.GetUsageLimits`, `tokentype: API_KEY` | `KIRO_API_KEY` (`ksk_...`) | `plan` monthly credits (used = currentUsage − currentOverages, reset = `nextDateReset`; `daysUntilReset` ignored), `bonus:<code>`, `free_trial`, `overage` (only when enabled) | ok, limited (plan + bonus + enabled overage all gone), auth_required (AWS `AccessDeniedException` etc.), rate_limited (`ThrottlingException`), error |
 | `copilot` | `GET api.github.com/copilot_internal/user` | `Source.Credentials`, `COPILOT_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`, `~/.config/github-copilot/apps.json`, `~/.config/gh/hosts.yml` (plain-text only) | monthly `premium_interactions`, `chat`, `completions` (unlimited ones become notes); free tier from `limited_user_quotas`/`monthly_quotas` | ok, **limited when remaining ≤ 0**, unsupported (`no_copilot` on 404), auth_required, error |
 | `deepseek` | `GET api.deepseek.com/user/balance` | `DEEPSEEK_API_KEY` | `balance:<currency>` (does not reset) | ok, **exhausted** (≤ 0 or `is_available: false`), auth_required, error |
+| `opencode` | none — reported locally | `~/.local/share/opencode/auth.json` or `~/.config/opencode/opencode.json[c]` (`XDG_DATA_HOME`/`XDG_CONFIG_HOME` honoured); contents are never read | – | **unsupported** (`unmetered`: no quota source exists, not even for the free Zen models; shown so the lane is visible) |
 | `muse` | none — reported locally | `META_API_KEY` | – | **unsupported** (`api_key_login`: API-key logins cannot read quota; device-code login is phase 2) |
 
 Implementation / test / live status:
@@ -65,6 +66,7 @@ Implementation / test / live status:
 | copilot | yes | yes (paid, free, token files, 404, live over-quota capture) | **yes** (2026-09-25, individual plan) |
 | deepseek | yes | yes (ok, exhausted, live negative balance) | **yes** (2026-09-25) |
 | muse | yes (static verdict) | yes | – |
+| opencode | yes (static verdict) | yes | – |
 
 ## Reading
 
@@ -355,6 +357,10 @@ listed, so the account's freeze applies to each of them.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local build/test/lint commands and
 the fixture-based test setup.
+
+## GNOME Shell extension
+
+`contrib/gnome-shell-extension/` holds a top-bar indicator that reads `/readings` from a configurable URL. See its README.
 
 ## Phase 2
 

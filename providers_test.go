@@ -650,3 +650,23 @@ func TestDeepSeek(t *testing.T) {
 		t.Fatalf("empty balance: %s", r.State)
 	}
 }
+
+func TestOpenCodeUnmetered(t *testing.T) {
+	home := t.TempDir()
+	if got := DetectHome(home, nil); len(got) != 0 {
+		t.Fatalf("empty home detected: %+v", got)
+	}
+	r := Probe(context.Background(), Source{Provider: OpenCode, Home: home})
+	if r.State != StateAuthRequired || r.Cause != "no_credentials" {
+		t.Fatalf("opencode empty: %+v", r)
+	}
+	writeFile(t, filepath.Join(home, ".local", "share", "opencode", "auth.json"), `{"x":{"type":"api","key":"sk-secret"}}`)
+	got := DetectHome(home, nil)
+	if len(got) != 1 || got[0].Provider != OpenCode {
+		t.Fatalf("detect: %+v", got)
+	}
+	r = Probe(context.Background(), got[0])
+	if r.State != StateUnsupported || r.Cause != "unmetered" || r.Account == "" || strings.Contains(r.Message, "sk-secret") {
+		t.Fatalf("opencode: %+v", r)
+	}
+}
