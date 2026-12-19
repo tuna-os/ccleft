@@ -53,3 +53,21 @@ func TestWritePrometheusEscapesHostileLabelValues(t *testing.T) {
 		}
 	}
 }
+
+func TestPrometheusAgentLabelOnlyWhenConfigured(t *testing.T) {
+	var b strings.Builder
+	rs := []Reading{
+		{Provider: Claude, Account: "a1", State: StateOK, Agents: []string{"amy", "zed"}},
+		{Provider: Codex, Account: "a2", State: StateOK},
+	}
+	if err := WritePrometheus(&b, rs); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	if !strings.Contains(out, `ccleft_stale{provider="claude",account="a1",agent="amy,zed"} 0`) {
+		t.Fatalf("missing agent label:\n%s", out)
+	}
+	if !strings.Contains(out, `ccleft_stale{provider="codex",account="a2"} 0`) {
+		t.Fatalf("unconfigured reading changed:\n%s", out)
+	}
+}
