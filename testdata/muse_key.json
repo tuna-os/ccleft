@@ -1,0 +1,22 @@
+{
+  "api_key": "LLM|synthetic-inference-key",
+  "payment_method": "Visa-0000",
+  "require_payment": false,
+  "is_subs_active": true,
+  "user_email": "muse-user@example.invalid",
+  "subs_tier_id": "100001",
+  "subs_tier_name": "Muse Code Power Usage",
+  "is_subs_upgrade_available": false,
+  "subs_usage": {
+    "tier": "100001",
+    "window": {
+      "used_percent": 24,
+      "window_duration_mins": 300,
+      "resets_at": 1790287200
+    },
+    "weekly": {
+      "used_percent": 40,
+      "resets_at": 1790535600
+    }
+  }
+}

@@ -80,6 +80,19 @@ func TestBuildSourcesHomes(t *testing.T) {
 			},
 		},
 		{
+			Provider: ccleft.Muse,
+			Home:     selfHome,
+			Label:    "self",
+			Agent:    "self",
+			Env: map[string]string{
+				"PATH":                 "/synthetic/bin",
+				"CODEX_HOME":           "/home-specific/codex",
+				"CLAUDE_CONFIG_DIR":    "/process/claude",
+				"COPILOT_GITHUB_TOKEN": "synthetic-copilot-token",
+				"KIRO_API_KEY":         "synthetic-kiro-key",
+			},
+		},
+		{
 			Provider: ccleft.Copilot,
 			Home:     selfHome,
 			Label:    "self",

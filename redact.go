@@ -17,7 +17,7 @@ func snippet(b []byte) string {
 }
 
 // secretPrefixes are the token prefixes maskSecrets redacts.
-var secretPrefixes = []string{"Bearer ", "ksk_", "sk-", "ghp_", "gho_", "ghu_", "github_pat_"}
+var secretPrefixes = []string{"Bearer ", "ksk_", "sk-", "ghp_", "gho_", "ghu_", "github_pat_", "dca:", "LLM|", "LLM_"}
 
 func maskSecrets(s string) string {
 	for _, pfx := range secretPrefixes {

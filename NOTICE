@@ -15,7 +15,9 @@ testdata/agy_usage.json capture (agy 1.2.1) come from that code.
 References (no code copied)
 ---------------------------
 - OpenUsage (https://github.com/janekbaraniewski/openusage, MIT) — consulted
-  for the Codex wham/usage and Copilot copilot_internal/user field names.
-- CodexBar (MIT) — consulted for endpoint behaviour.
+  for the Codex wham/usage, Copilot copilot_internal/user, and Muse
+  muse-code/key / auth.json field names.
+- CodexBar (MIT) — consulted for endpoint behaviour (including Muse
+  muse-code/key idle subs_usage and credential-storage behavior).
 - ccusage (https://github.com/ryoppippi/ccusage, MIT) — the "spend" half
   that ccleft complements; no code used.
