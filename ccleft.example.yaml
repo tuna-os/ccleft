@@ -8,8 +8,8 @@ addr: "127.0.0.1:9464"
 # tls_key: /etc/ccleft/tls.key
 refresh: 5m
 
-# Probe API-key providers (KIRO_API_KEY, DEEPSEEK_API_KEY, META_API_KEY,
-# COPILOT_GITHUB_TOKEN) found in ccleft's own environment.
+# Probe API-key providers (KIRO_API_KEY, DEEPSEEK_API_KEY, META_API_KEY or
+# MUSE_API_KEY, COPILOT_GITHUB_TOKEN) found in ccleft's own environment.
 env_providers: true
 
 # Minimum time between upstream calls for ONE account (all homes that share
