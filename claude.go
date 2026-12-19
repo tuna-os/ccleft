@@ -125,8 +125,13 @@ func claudeFetch(ctx context.Context, p *Prober, src Source, c credential) Readi
 	req.Header.Set("anthropic-beta", claudeOAuthBeta)
 	var raw map[string]json.RawMessage
 	if r := p.httpJSON(ctx, Claude, req, &raw); r != nil {
-		if r.Cause == "http_401" {
+		switch r.Cause {
+		case "http_401":
 			r.Message += " (token rejected; if Claude Code is running it will refresh it)"
+		case "http_429":
+			if src.Credentials != "" {
+				r.Message += " (long-lived setup-token tokens may lack the profile scope /api/oauth/usage needs; if this persists past Retry-After, probe a home from a full `claude login` instead)"
+			}
 		}
 		return *r
 	}

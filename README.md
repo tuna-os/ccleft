@@ -54,6 +54,12 @@ Never post account credentials or API keys in issues or pull requests.
 | `opencode` | none — reported locally | `~/.local/share/opencode/auth.json` or `~/.config/opencode/opencode.json[c]` (`XDG_DATA_HOME`/`XDG_CONFIG_HOME` honoured); contents are never read | – | **unsupported** (`unmetered`: no quota source exists, not even for the free Zen models; shown so the lane is visible) |
 | `muse` | none — reported locally | `META_API_KEY` | – | **unsupported** (`api_key_login`: API-key logins cannot read quota; device-code login is phase 2) |
 
+> **Note on `claude` tokens:** Long-lived `claude setup-token` tokens supplied
+> via `Source.Credentials` (`credentials_env`/`credentials_file`) can get
+> persistent `429` responses from `/api/oauth/usage` (they may lack the
+> profile scope that endpoint needs). A home from a full `claude login` is the
+> reliable source.
+
 Implementation / test / live status:
 
 | provider | implemented | httptest fixtures | live-verified |
@@ -289,6 +295,13 @@ volumes:
   - name: ccleft-bin
     image: {reference: ghcr.io/tuna-os/ccleft:main, pullPolicy: IfNotPresent}
 ```
+
+### systemd user unit
+
+A systemd user unit's `PATH` usually lacks Homebrew/linuxbrew (for example
+`/home/linuxbrew/.linuxbrew/bin`), so `agy` will not be found on `PATH`. Set
+`agy_path` in the config file (see the `agy_path` entry in
+[`ccleft.example.yaml`](ccleft.example.yaml)) or pass `--agy /path/to/agy`.
 
 ## Consumers
 

@@ -106,6 +106,36 @@ func TestClaudeRateLimitedHonoursRetryAfterDate(t *testing.T) {
 	}
 }
 
+func TestClaudeRateLimitedExplicitTokenHint(t *testing.T) {
+	u := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "120")
+		serveJSON(429, fixture(t, "claude_rate_limited.json"))(w, r)
+	})
+	p := testProber(Claude, u, nil)
+
+	explicit := p.Probe(context.Background(), Source{Provider: Claude, Credentials: "sk-ant-oat01-TESTSETUPTOKEN"})
+	if explicit.State != StateRateLimited || explicit.Cause != "http_429" || !explicit.Transient() {
+		t.Fatalf("explicit: got %s/%s transient=%v", explicit.State, explicit.Cause, explicit.Transient())
+	}
+	if explicit.RetryAt == nil || !explicit.RetryAt.Equal(testNow.Add(120*time.Second)) {
+		t.Fatalf("explicit: RetryAt = %v", explicit.RetryAt)
+	}
+	if !strings.Contains(explicit.Message, "rate_limit_error") {
+		t.Fatalf("explicit: upstream error text must be preserved, got %q", explicit.Message)
+	}
+	if !strings.Contains(explicit.Message, "setup-token") || !strings.Contains(explicit.Message, "claude login") {
+		t.Fatalf("explicit: expected setup-token scope hint in message, got %q", explicit.Message)
+	}
+
+	home := p.Probe(context.Background(), Source{Provider: Claude, Home: claudeHome(t, "a")})
+	if home.State != StateRateLimited || home.Cause != "http_429" {
+		t.Fatalf("home: got %s/%s", home.State, home.Cause)
+	}
+	if strings.Contains(home.Message, "setup-token") {
+		t.Fatalf("home: must not include setup-token hint, got %q", home.Message)
+	}
+}
+
 // A 404 from a quota endpoint is a transient measurement error, not proof
 // that the login has no quota source; only copilot maps its 404 itself.
 func TestClaudeNotFoundIsError(t *testing.T) {
