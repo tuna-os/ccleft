@@ -658,6 +658,19 @@ func TestCopilotFreeTierAndTokenFiles(t *testing.T) {
 	}
 }
 
+func TestCopilotGHConfigDirWithoutHome(t *testing.T) {
+	u := newUpstream(t, serveJSON(200, fixture(t, "copilot_user_free.json")))
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "hosts.yml"), "github.com:\n    oauth_token: gho_FROMGHDIR\n")
+	r := testProber(Copilot, u, nil).Probe(context.Background(), Source{Provider: Copilot, Env: map[string]string{"GH_CONFIG_DIR": dir}})
+	if r.State != StateOK {
+		t.Fatalf("state %s %s", r.State, r.Message)
+	}
+	if req, _ := u.last(); req.Header.Get("Authorization") != "token gho_FROMGHDIR" {
+		t.Fatal("GH_CONFIG_DIR hosts.yml token not used")
+	}
+}
+
 func TestCopilotNoEntitlement(t *testing.T) {
 	u := newUpstream(t, serveJSON(404, []byte(`{"message":"Not Found"}`)))
 	r := testProber(Copilot, u, nil).Probe(context.Background(), Source{Provider: Copilot, Credentials: "gho_x"})
