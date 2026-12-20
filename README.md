@@ -272,7 +272,8 @@ which is why agy's default min interval is 2 minutes.
 
 ccleft does not run agy in the agent home. Each run gets
 a new home under the temp directory that holds only a link to the agent home's
-token file; ccleft removes it after the run. Probing agy therefore needs a
+token file and an empty repository mark (`.git`), which stops agy's search for
+workspace configuration at that home; ccleft removes it after the run. Probing agy therefore needs a
 writable temp directory (`TMPDIR`, default `/tmp`; with a read-only root
 filesystem mount an `emptyDir` there). Without one the source reports
 `cause: scratch_home` and agy is not run. Mount agent homes read-only: ccleft

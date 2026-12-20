@@ -385,8 +385,8 @@ func TestAgyRunsInAPrivateHomeWithBoundedEnv(t *testing.T) {
 	if agyRunEnv(gotEnv, "HTTPS_PROXY") != "http://proxy.test:3128" {
 		t.Fatalf("the source's other variables must still reach agy: %v", gotEnv)
 	}
-	if strings.Join(inRunHome, ",") != ".gemini/antigravity-cli/antigravity-oauth-token" {
-		t.Fatalf("agy's home held %v, want the token link only", inRunHome)
+	if strings.Join(inRunHome, ",") != ".gemini/antigravity-cli/antigravity-oauth-token,.git/HEAD" {
+		t.Fatalf("agy's home held %v, want the token link and the repository mark only", inRunHome)
 	}
 	if tokenSeen != token {
 		t.Fatalf("agy's home gave token %q, want the source home's", tokenSeen)
@@ -403,6 +403,28 @@ func TestAgyRunsInAPrivateHomeWithBoundedEnv(t *testing.T) {
 	}
 	if DefaultTimeouts[Agy] < 60*time.Second {
 		t.Fatal("agy timeout must stay generous (the CLI boots slowly)")
+	}
+}
+
+// agy reads workspace configuration from each directory between its working
+// directory and the root of the repository around it. The private home is in
+// the temp directory, so it must be a repository root of its own: the search
+// then ends there and does not reach a directory an agent can write.
+func TestAgyPrivateHomeIsItsOwnRepositoryRoot(t *testing.T) {
+	src := t.TempDir()
+	writeFile(t, agyTokenPath(Source{Home: src}), `x`)
+	home, remove, err := agyRunHome(Source{Home: src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer remove()
+	for _, dir := range []string{".git/objects", ".git/refs"} {
+		if st, err := os.Stat(filepath.Join(home, dir)); err != nil || !st.IsDir() {
+			t.Fatalf("%s: want a directory (err %v)", dir, err)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(home, ".git", "HEAD")); err != nil || !strings.HasPrefix(string(b), "ref: refs/heads/") {
+		t.Fatalf(".git/HEAD = %q (err %v), want a branch reference", b, err)
 	}
 }
 

@@ -131,7 +131,27 @@ func agyRunHome(src Source) (string, func(), error) {
 		remove()
 		return "", nil, err
 	}
+	if err := agyMarkRoot(dir); err != nil {
+		remove()
+		return "", nil, err
+	}
 	return dir, remove, nil
+}
+
+// agyMarkRoot makes dir a repository root for agy. agy reads workspace
+// configuration from its working directory and from every directory above it
+// up to the root of the repository that holds it. The home is made under the
+// temp directory, and a temp directory can be shared with the agents. The
+// three entries here are what agy takes for a repository, so its search ends
+// in the home, which holds no configuration.
+func agyMarkRoot(dir string) error {
+	git := filepath.Join(dir, ".git")
+	for _, sub := range []string{"objects", "refs"} {
+		if err := os.MkdirAll(filepath.Join(git, sub), 0o700); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(filepath.Join(git, "HEAD"), []byte("ref: refs/heads/main\n"), 0o600)
 }
 
 // agyEnv is the environment of one agy run. home is the directory from
