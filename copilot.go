@@ -69,10 +69,10 @@ func copilotToken(src Source) (string, string) {
 		}
 	}
 	cfg := copilotConfigDir(src)
-	if cfg == "" {
-		return "", ""
-	}
 	for _, f := range []string{"apps.json", "hosts.json"} {
+		if cfg == "" {
+			break
+		}
 		var m map[string]struct {
 			OAuthToken string `json:"oauth_token"`
 		}
@@ -91,7 +91,13 @@ func copilotToken(src Source) (string, string) {
 			}
 		}
 	}
-	ghDir := firstNonEmpty(src.env("GH_CONFIG_DIR"), filepath.Join(cfg, "gh"))
+	ghDir := src.env("GH_CONFIG_DIR")
+	if ghDir == "" && cfg != "" {
+		ghDir = filepath.Join(cfg, "gh")
+	}
+	if ghDir == "" {
+		return "", ""
+	}
 	hostsPath := filepath.Join(ghDir, "hosts.yml")
 	if b, err := readFile(hostsPath); err == nil {
 		var hosts map[string]struct {
