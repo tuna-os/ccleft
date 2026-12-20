@@ -112,6 +112,12 @@ func kiroFetch(ctx context.Context, p *Prober, src Source, c credential) Reading
 			strings.Contains(r.Message, "Unauthorized"):
 			r.State, r.transient = StateAuthRequired, false
 		}
+		var pe *ProbeError
+		if errors.As(r.err, &pe) {
+			e := *pe
+			e.State, e.Cause = r.State, r.Cause
+			r.err = &e
+		}
 		return *r
 	}
 	return parseKiroUsage(kr)
