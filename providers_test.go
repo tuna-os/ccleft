@@ -608,9 +608,33 @@ func TestKiroLimitedAndAuth(t *testing.T) {
 	if r.State != StateAuthRequired || !strings.Contains(r.Message, "AccessDeniedException") {
 		t.Fatalf("got %s %s", r.State, r.Message)
 	}
+	checkKiroErr(t, r, StateAuthRequired, false)
 	if r := Probe(context.Background(), Source{Provider: Kiro}); r.Cause != "no_credentials" {
 		t.Fatalf("no key: %s", r.Cause)
 	}
+}
+
+func checkKiroErr(t *testing.T, r Reading, st State, transient bool) {
+	t.Helper()
+	var pe *ProbeError
+	if !errors.As(r.Err(), &pe) {
+		t.Fatalf("Err() = %v, want *ProbeError", r.Err())
+	}
+	if pe.State != r.State || pe.Cause != r.Cause || pe.State != st {
+		t.Fatalf("ProbeError %s/%s, reading %s/%s, want state %s", pe.State, pe.Cause, r.State, r.Cause, st)
+	}
+	if r.Transient() != transient {
+		t.Fatalf("Transient() = %v, want %v", r.Transient(), transient)
+	}
+}
+
+func TestKiroThrottling(t *testing.T) {
+	u := newUpstream(t, serveJSON(400, []byte(`{"__type":"com.amazon.coral.availability#ThrottlingException","message":"slow down"}`)))
+	r := testProber(Kiro, u, nil).Probe(context.Background(), Source{Provider: Kiro, Credentials: "ksk_x"})
+	if r.State != StateRateLimited || r.Cause != "throttled" {
+		t.Fatalf("got %s/%s", r.State, r.Cause)
+	}
+	checkKiroErr(t, r, StateRateLimited, true)
 }
 
 // ---------------------------------------------------------------- Copilot
