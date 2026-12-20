@@ -314,7 +314,7 @@ func (s *server) routes() *http.ServeMux {
 			o.Readings = []ccleft.Reading{}
 		}
 		if p := r.URL.Query().Get("provider"); p != "" {
-			var f []ccleft.Reading
+			f := []ccleft.Reading{}
 			for _, x := range o.Readings {
 				if string(x.Provider) == p {
 					f = append(f, x)

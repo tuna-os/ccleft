@@ -140,6 +140,11 @@ func TestServeRoutes(t *testing.T) {
 		t.Fatalf("readings: %v %s", err, rec.Body.String())
 	}
 	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/readings?provider=codex", nil))
+	if !strings.Contains(rec.Body.String(), `"readings":[]`) {
+		t.Fatalf("zero-match readings should be []: %s", rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
 	m := rec.Body.String()
 	for _, want := range []string{
