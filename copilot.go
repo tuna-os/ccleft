@@ -150,8 +150,9 @@ func copilotFetch(ctx context.Context, p *Prober, src Source, c credential) Read
 	var u copilotUser
 	if r := p.httpJSON(ctx, Copilot, req, &u); r != nil {
 		if r.Cause == "http_404" {
-			r.State, r.Cause = StateUnsupported, "no_copilot"
-			r.Message = "this GitHub account has no Copilot entitlement: " + r.Message
+			nr := fail(Copilot, StateUnsupported, "no_copilot", r.err)
+			nr.Message = "this GitHub account has no Copilot entitlement: " + r.Message
+			return nr
 		}
 		return *r
 	}

@@ -423,3 +423,26 @@ func TestUnsendableTokenIsABadCredentialNotAnEndpointError(t *testing.T) {
 		}
 	}
 }
+
+func TestClientCopilot404AfterOKIsUnsupported(t *testing.T) {
+	var notFound atomic.Bool
+	u := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		if notFound.Load() {
+			serveJSON(404, []byte(`{"message":"Not Found"}`))(w, r)
+			return
+		}
+		serveJSON(200, fixture(t, "copilot_user_free.json"))(w, r)
+	})
+	clk := &clock{t: testNow}
+	c := &Client{Prober: testProber(Copilot, u, clk), MinInterval: map[Provider]time.Duration{Copilot: time.Minute}, BaseBackoff: 30 * time.Second, MaxBackoff: 10 * time.Minute}
+	src := Source{Provider: Copilot, Credentials: "gho_x"}
+	if r := c.Get(context.Background(), src); r.State != StateOK {
+		t.Fatalf("first: %s", r.State)
+	}
+	notFound.Store(true)
+	clk.Advance(2 * time.Minute)
+	r := c.Get(context.Background(), src)
+	if r.State != StateUnsupported || r.Cause != "no_copilot" || r.Stale || r.Transient() || r.RetryAt != nil {
+		t.Fatalf("got %+v", r)
+	}
+}
