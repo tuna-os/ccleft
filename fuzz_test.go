@@ -2,6 +2,7 @@ package ccleft
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +16,9 @@ func FuzzFlexNum(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, b []byte) {
 		var n flexNum
-		_ = n.UnmarshalJSON(b)
+		if err := n.UnmarshalJSON(b); err == nil && n.OK && (math.IsNaN(n.V) || math.IsInf(n.V, 0)) {
+			t.Fatalf("non-finite accepted: %q -> %v", b, n.V)
+		}
 		var w struct{ N flexNum }
 		_ = json.Unmarshal(b, &w)
 		_ = n.ptr()
@@ -29,10 +32,13 @@ func FuzzParseTime(f *testing.F) {
 	f.Add("", 1.7e9)
 	f.Add("", 1e300)
 	f.Fuzz(func(t *testing.T, s string, x float64) {
-		parseTime(s)
-		parseTime(x)
-		parseTime(int64(x))
-		parseTime(flexNum{V: x, OK: true})
+		for _, in := range []any{s, x, int64(x), flexNum{V: x, OK: true}} {
+			if got := parseTime(in); got != nil {
+				if _, err := json.Marshal(got); err != nil {
+					t.Fatalf("parseTime(%v) not marshalable: %v", in, err)
+				}
+			}
+		}
 	})
 }
 
@@ -85,14 +91,15 @@ func FuzzParseRetryAfter(f *testing.F) {
 
 // decodeProviderPayload runs b through each provider's decoder and parser,
 // the way the matching fetch does after the HTTP call.
-func decodeProviderPayload(_ *testing.T, b []byte) {
+func decodeProviderPayload(t *testing.T, b []byte) {
 	var raw map[string]json.RawMessage
 	if json.Unmarshal(b, &raw) == nil {
-		_, _ = parseClaudeUsage(raw)
+		r, _ := parseClaudeUsage(raw)
+		mustMarshal(t, r)
 	}
 	var cu codexUsage
 	if json.Unmarshal(b, &cu) == nil {
-		_ = parseCodexUsage(cu, time.Unix(1_700_000_000, 0))
+		mustMarshal(t, parseCodexUsage(cu, time.Unix(1_700_000_000, 0)))
 	}
 	var pu copilotUser
 	if json.Unmarshal(b, &pu) == nil {
@@ -171,4 +178,11 @@ func FuzzCredentialParsers(f *testing.F) {
 		}
 		codexIdentify(p, Source{Provider: Codex, Home: home, Credentials: tok})
 	})
+}
+
+func mustMarshal(t *testing.T, v any) {
+	t.Helper()
+	if _, err := json.Marshal(v); err != nil {
+		t.Fatalf("result not JSON-encodable: %v", err)
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -191,6 +192,10 @@ func codexKind(mins float64, fallback Kind) Kind {
 	}
 }
 
+// maxResetAfterSeconds bounds reset_after_seconds well inside time.Duration
+// and the year-9999 limit of JSON-encoded timestamps (about 100 years).
+const maxResetAfterSeconds = 3.2e9
+
 func codexWindow(w *codexWin, scope string, fallback Kind, now time.Time) (Window, bool) {
 	if w == nil {
 		return Window{}, false
@@ -215,7 +220,7 @@ func codexWindow(w *codexWin, scope string, fallback Kind, now time.Time) (Windo
 		reset = parseTime(w.ResetAt)
 	case w.ResetsAt.OK:
 		reset = parseTime(w.ResetsAt)
-	case w.ResetAfterSeconds.OK:
+	case w.ResetAfterSeconds.OK && math.Abs(w.ResetAfterSeconds.V) <= maxResetAfterSeconds:
 		t := now.Add(time.Duration(w.ResetAfterSeconds.V * float64(time.Second))).UTC().Truncate(time.Second)
 		reset = &t
 	}
