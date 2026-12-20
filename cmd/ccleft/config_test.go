@@ -346,3 +346,19 @@ func TestBuildSourcesHomeEnvKeysComeFromProviders(t *testing.T) {
 		}
 	}
 }
+
+func FuzzLoadConfig(f *testing.F) {
+	if b, err := os.ReadFile(filepath.Join("..", "..", "ccleft.example.yaml")); err == nil {
+		f.Add(b)
+	}
+	f.Add([]byte("sources: []\n"))
+	f.Add([]byte("{{{"))
+	f.Add([]byte(""))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = loadConfig(path)
+	})
+}

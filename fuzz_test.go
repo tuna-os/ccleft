@@ -121,3 +121,54 @@ func FuzzProviderDecoders(f *testing.F) {
 	}
 	f.Fuzz(decodeProviderPayload)
 }
+
+// FuzzCredentialParsers feeds arbitrary bytes to the parsers that read
+// untrusted agent-home credential files, JWT payloads and gh hosts.yml.
+func FuzzCredentialParsers(f *testing.F) {
+	for _, name := range []string{"agy_oauth_token.json", "muse_auth.json"} {
+		if b, err := os.ReadFile(filepath.Join("testdata", name)); err == nil {
+			f.Add(b, "jwt")
+		}
+	}
+	f.Add([]byte(`{"claudeAiOauth":{"accessToken":"a","refreshToken":"r","expiresAt":1}}`), "e30.e30.sig")
+	f.Add([]byte("github.com:\n  oauth_token: gho_x\n"), "a.b")
+	f.Add([]byte(`{"tokens":{"access_token":"t"}}`), "")
+	f.Fuzz(func(t *testing.T, data []byte, tok string) {
+		jwtClaims(tok)
+		jwtClaims("x." + tok + ".y")
+		home := t.TempDir()
+		write := func(rel string) {
+			p := filepath.Join(home, rel)
+			if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(".gemini/oauth_token.json")
+		write(".claude/.credentials.json")
+		write(".claude.json")
+		write(".codex/auth.json")
+		write(".config/github-copilot/apps.json")
+		write(".config/github-copilot/hosts.json")
+		write(".config/gh/hosts.yml")
+		write(".config/muse/auth.json")
+		agyAccount(filepath.Join(home, ".gemini/oauth_token.json"), home)
+		p := &Prober{}
+		for _, prov := range []Provider{Claude, Codex, Copilot, Muse} {
+			src := Source{Provider: prov, Home: home}
+			switch prov {
+			case Claude:
+				claudeIdentify(p, src)
+			case Codex:
+				codexIdentify(p, src)
+			case Copilot:
+				copilotIdentify(p, src)
+			case Muse:
+				museIdentify(p, src)
+			}
+		}
+		codexIdentify(p, Source{Provider: Codex, Home: home, Credentials: tok})
+	})
+}
