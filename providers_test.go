@@ -723,6 +723,13 @@ func TestCopilotNoEntitlement(t *testing.T) {
 	if r.State != StateUnsupported || r.Cause != "no_copilot" {
 		t.Fatalf("got %s/%s", r.State, r.Cause)
 	}
+	if r.Transient() || r.RetryAt != nil {
+		t.Fatalf("unsupported must not be transient: transient=%v retryAt=%v", r.Transient(), r.RetryAt)
+	}
+	var pe *ProbeError
+	if !errors.As(r.Err(), &pe) || pe.State != StateUnsupported || pe.Cause != "no_copilot" {
+		t.Fatalf("err = %v", r.Err())
+	}
 }
 
 // ---------------------------------------------------------------- DeepSeek
