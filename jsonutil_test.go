@@ -2,6 +2,7 @@ package ccleft
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 	"time"
 )
@@ -68,5 +69,42 @@ func TestFlexNumRejectsBooleansAndAbsentPtr(t *testing.T) {
 	}
 	if p := (flexNum{V: 0, OK: true}).ptr(); p == nil || *p != 0 {
 		t.Fatal("a present zero must survive as a non-nil pointer")
+	}
+}
+
+func TestFlexNumRejectsNonFinite(t *testing.T) {
+	for _, in := range []string{`"NaN"`, `"Inf"`, `"-Inf"`, `"+Infinity"`, `NaN`, `Infinity`, `1e999`, `"1e999"`} {
+		var n flexNum
+		if err := n.UnmarshalJSON([]byte(in)); err == nil {
+			t.Errorf("%s: expected error, got %+v", in, n)
+		}
+	}
+}
+
+func TestParseTimeOutOfRange(t *testing.T) {
+	for _, v := range []any{1e30, math.Inf(1), math.NaN(), 3e14, float64(math.MaxInt64), "1e30", flexNum{V: 1e30, OK: true}} {
+		if got := parseTime(v); got != nil {
+			t.Errorf("parseTime(%v) = %v, want nil", v, got)
+		}
+	}
+	if parseTime(1700000000.0) == nil || parseTime(1700000000000.0) == nil {
+		t.Error("valid epochs rejected")
+	}
+}
+
+func TestCodexWindowHugeResetAfter(t *testing.T) {
+	var w codexWin
+	if err := json.Unmarshal([]byte(`{"used_percent":5,"reset_after_seconds":1e30}`), &w); err != nil {
+		t.Fatal(err)
+	}
+	out, ok := codexWindow(&w, "", KindFiveHour, time.Now())
+	if !ok {
+		t.Fatal("window dropped")
+	}
+	if out.ResetsAt != nil {
+		t.Errorf("ResetsAt = %v, want nil", out.ResetsAt)
+	}
+	if _, err := json.Marshal(out); err != nil {
+		t.Error(err)
 	}
 }
