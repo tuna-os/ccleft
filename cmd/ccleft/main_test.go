@@ -104,6 +104,87 @@ sources:
 	}
 }
 
+func TestClientRejectsBadEndpoints(t *testing.T) {
+	tests := []struct {
+		name     string
+		endpoint string
+		want     string
+	}{
+		{
+			name:     "unknown provider",
+			endpoint: "cloude=http://127.0.0.1",
+			want:     `unknown provider "cloude"`,
+		},
+		{
+			name:     "missing separator",
+			endpoint: "claude",
+			want:     "expected provider=URL",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			var out bytes.Buffer
+			err := runProbe([]string{"--no-env", "--home", home, "--endpoint", tt.endpoint}, &out)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want substring %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestClientRejectsUnknownMinInterval(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "ccleft.yaml")
+	mustWrite(t, cfg, "min_interval:\n  cloude: 1m\n")
+	var out bytes.Buffer
+	err := runProbe([]string{"--no-env", "--config", cfg}, &out)
+	if err == nil || !strings.Contains(err.Error(), `unknown provider "cloude"`) {
+		t.Fatalf("error = %v, want unknown provider error", err)
+	}
+}
+
+func TestRunServeRejectsInvalidClientConfig(t *testing.T) {
+	tests := []struct {
+		name     string
+		endpoint string
+		config   string
+		want     string
+	}{
+		{
+			name:     "unknown endpoint provider",
+			endpoint: "cloude=http://127.0.0.1",
+			want:     `unknown provider "cloude"`,
+		},
+		{
+			name:     "malformed endpoint",
+			endpoint: "claude",
+			want:     "expected provider=URL",
+		},
+		{
+			name:   "unknown min_interval provider",
+			config: "min_interval:\n  cloude: 1m\n",
+			want:   `unknown provider "cloude"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := []string{"--no-env", "--home", t.TempDir(), "--addr", "invalid"}
+			if tt.endpoint != "" {
+				args = append(args, "--endpoint", tt.endpoint)
+			}
+			if tt.config != "" {
+				cfg := filepath.Join(t.TempDir(), "ccleft.yaml")
+				mustWrite(t, cfg, tt.config)
+				args = append(args, "--config", cfg)
+			}
+			err := runServe(args)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want substring %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestServeAddrDefault(t *testing.T) {
 	if got := serveAddr("", nil); got != "127.0.0.1:9464" {
 		t.Fatalf("default addr = %q, want loopback", got)

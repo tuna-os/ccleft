@@ -94,31 +94,37 @@ func (c *common) plan(cfg *Config) (plan, error) {
 	return pl, nil
 }
 
-func (c *common) client(cfg *Config) *ccleft.Client {
+func (c *common) client(cfg *Config) (*ccleft.Client, error) {
 	p := &ccleft.Prober{AgyPath: c.agyPath}
 	if p.AgyPath == "" && cfg != nil {
 		p.AgyPath = cfg.AgyPath
 	}
 	for _, e := range c.endpoints {
-		if k, v, ok := strings.Cut(e, "="); ok {
-			if pr, err := ccleft.ParseProvider(k); err == nil {
-				if p.Endpoints == nil {
-					p.Endpoints = map[ccleft.Provider]string{}
-				}
-				p.Endpoints[pr] = v
-			}
+		k, v, ok := strings.Cut(e, "=")
+		if !ok {
+			return nil, fmt.Errorf("--endpoint %q: expected provider=URL", e)
 		}
+		pr, err := ccleft.ParseProvider(k)
+		if err != nil {
+			return nil, fmt.Errorf("--endpoint %q: %w", e, err)
+		}
+		if p.Endpoints == nil {
+			p.Endpoints = map[ccleft.Provider]string{}
+		}
+		p.Endpoints[pr] = v
 	}
 	cl := ccleft.NewClient(p)
 	if cfg != nil && len(cfg.MinInterval) > 0 {
 		cl.MinInterval = map[ccleft.Provider]time.Duration{}
 		for k, v := range cfg.MinInterval {
-			if pr, err := ccleft.ParseProvider(k); err == nil {
-				cl.MinInterval[pr] = v
+			pr, err := ccleft.ParseProvider(k)
+			if err != nil {
+				return nil, fmt.Errorf("min_interval %q: %w", k, err)
 			}
+			cl.MinInterval[pr] = v
 		}
 	}
-	return cl
+	return cl, nil
 }
 
 func main() {
@@ -193,9 +199,13 @@ func runProbe(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	client, err := c.client(cfg)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
-	rs := c.client(cfg).GetAll(ctx, srcs)
+	rs := client.GetAll(ctx, srcs)
 	if rs == nil {
 		rs = []ccleft.Reading{}
 	}
@@ -415,7 +425,10 @@ func runServe(args []string) error {
 	if err != nil {
 		return err
 	}
-	client := c.client(cfg)
+	client, err := c.client(cfg)
+	if err != nil {
+		return err
+	}
 	client.Jitter = 0.1
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	// One line per upstream call (HTTP request / agy run) — cache hits and
