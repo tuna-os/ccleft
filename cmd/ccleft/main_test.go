@@ -120,6 +120,11 @@ func TestClientRejectsBadEndpoints(t *testing.T) {
 			endpoint: "claude",
 			want:     "expected provider=URL",
 		},
+		{
+			name:     "empty URL",
+			endpoint: "claude=",
+			want:     "URL must not be empty",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -130,6 +135,13 @@ func TestClientRejectsBadEndpoints(t *testing.T) {
 				t.Fatalf("error = %v, want substring %q", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestClientRejectsWhitespaceEndpointURL(t *testing.T) {
+	c := common{endpoints: multi{"claude= \t "}}
+	if _, err := c.client(nil); err == nil || !strings.Contains(err.Error(), "URL must not be empty") {
+		t.Fatalf("error = %v, want empty URL error", err)
 	}
 }
 

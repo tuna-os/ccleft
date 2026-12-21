@@ -108,6 +108,9 @@ func (c *common) client(cfg *Config) (*ccleft.Client, error) {
 		if err != nil {
 			return nil, fmt.Errorf("--endpoint %q: %w", e, err)
 		}
+		if strings.TrimSpace(v) == "" {
+			return nil, fmt.Errorf("--endpoint %q: URL must not be empty", e)
+		}
 		if p.Endpoints == nil {
 			p.Endpoints = map[ccleft.Provider]string{}
 		}
