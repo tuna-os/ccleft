@@ -3,6 +3,7 @@ package ccleft
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -617,6 +618,30 @@ func TestKiroBonusAndOverage(t *testing.T) {
 		if w.ID == "bonus:old" {
 			t.Fatal("expired bonus must be skipped")
 		}
+	}
+}
+
+func TestKiroSkipsBonusWithoutUsage(t *testing.T) {
+	var kr kiroResp
+	if err := json.Unmarshal([]byte(`{
+		"usageBreakdownList": [{
+			"currentUsage": 10,
+			"usageLimit": 100,
+			"freeTrialInfo": {"freeTrialStatus": "ACTIVE"},
+			"bonuses": [{"bonusCode": "welcome", "status": "ACTIVE"}]
+		}]
+	}`), &kr); err != nil {
+		t.Fatal(err)
+	}
+
+	r := parseKiroUsage(kr)
+	if r.State != StateOK || len(r.Windows) != 1 || r.Windows[0].ID != "plan" {
+		t.Fatalf("got state %s and windows %+v, want only the plan window", r.State, r.Windows)
+	}
+
+	r = parseKiroUsage(kiroResp{UsageBreakdownList: []kiroCredit{{}}})
+	if r.State != StateError || r.Cause != "schema" {
+		t.Fatalf("missing plan usage got %s/%s, want schema error", r.State, r.Cause)
 	}
 }
 
