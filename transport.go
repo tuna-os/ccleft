@@ -7,7 +7,21 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 )
+
+func providerRequest(pr Provider, method, endpoint string, body io.Reader) (*http.Request, *Reading) {
+	req, err := http.NewRequest(method, endpoint, body)
+	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		r := fail(pr, StateError, "invalid_endpoint", fmt.Errorf("%s endpoint: %w", method, err))
+		return nil, &r
+	}
+	return req, nil
+}
 
 // httpJSON performs req and decodes a 2xx JSON body into out. On failure it
 // returns a classified Reading; nil means success.

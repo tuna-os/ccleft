@@ -92,7 +92,10 @@ func prec(a, b flexNum) flexNum {
 
 func kiroFetch(ctx context.Context, p *Prober, src Source, c credential) Reading {
 	body := []byte(`{"origin":"AI_EDITOR","resourceType":"AGENTIC_REQUEST"}`)
-	req, _ := http.NewRequest(http.MethodPost, p.endpoint(Kiro, kiroBaseURL)+"/", bytes.NewReader(body))
+	req, r := providerRequest(Kiro, http.MethodPost, p.endpoint(Kiro, kiroBaseURL)+"/", bytes.NewReader(body))
+	if r != nil {
+		return *r
+	}
 	var inv [16]byte
 	_, _ = rand.Read(inv[:])
 	req.Header.Set("Content-Type", "application/x-amz-json-1.0")

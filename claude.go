@@ -120,7 +120,10 @@ func claudeAccount(src Source, dir string, cf claudeCreds) string {
 }
 
 func claudeFetch(ctx context.Context, p *Prober, src Source, c credential) Reading {
-	req, _ := http.NewRequest(http.MethodGet, p.endpoint(Claude, claudeBaseURL)+"/api/oauth/usage", nil)
+	req, r := providerRequest(Claude, http.MethodGet, p.endpoint(Claude, claudeBaseURL)+"/api/oauth/usage", nil)
+	if r != nil {
+		return *r
+	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("anthropic-beta", claudeOAuthBeta)
 	var raw map[string]json.RawMessage
