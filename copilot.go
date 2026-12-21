@@ -141,7 +141,10 @@ type copilotUser struct {
 }
 
 func copilotFetch(ctx context.Context, p *Prober, src Source, c credential) Reading {
-	req, _ := http.NewRequest(http.MethodGet, p.endpoint(Copilot, copilotBaseURL)+"/copilot_internal/user", nil)
+	req, r := providerRequest(Copilot, http.MethodGet, p.endpoint(Copilot, copilotBaseURL)+"/copilot_internal/user", nil)
+	if r != nil {
+		return *r
+	}
 	req.Header.Set("Authorization", "token "+c.token)
 	req.Header.Set("Editor-Version", "vscode/1.99.0")
 	req.Header.Set("Editor-Plugin-Version", "copilot-chat/0.26.7")

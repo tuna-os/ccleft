@@ -167,7 +167,10 @@ type museKeyResp struct {
 }
 
 func museFetch(ctx context.Context, p *Prober, src Source, c credential) Reading {
-	req, _ := http.NewRequest(http.MethodPost, p.endpoint(Muse, museBaseURL)+"/muse-code/key", bytes.NewReader([]byte("{}")))
+	req, r := providerRequest(Muse, http.MethodPost, p.endpoint(Muse, museBaseURL)+"/muse-code/key", bytes.NewReader([]byte("{}")))
+	if r != nil {
+		return *r
+	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-api-version", "1.0.0")

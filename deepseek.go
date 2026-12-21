@@ -41,7 +41,10 @@ type deepSeekBalance struct {
 }
 
 func deepSeekFetch(ctx context.Context, p *Prober, src Source, c credential) Reading {
-	req, _ := http.NewRequest(http.MethodGet, p.endpoint(DeepSeek, deepSeekBaseURL)+"/user/balance", nil)
+	req, r := providerRequest(DeepSeek, http.MethodGet, p.endpoint(DeepSeek, deepSeekBaseURL)+"/user/balance", nil)
+	if r != nil {
+		return *r
+	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	var b deepSeekBalance
 	if r := p.httpJSON(ctx, DeepSeek, req, &b); r != nil {

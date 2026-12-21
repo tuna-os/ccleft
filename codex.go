@@ -163,7 +163,10 @@ type codexUsage struct {
 }
 
 func codexFetch(ctx context.Context, p *Prober, src Source, c credential) Reading {
-	req, _ := http.NewRequest(http.MethodGet, p.endpoint(Codex, codexBaseURL)+"/wham/usage", nil)
+	req, r := providerRequest(Codex, http.MethodGet, p.endpoint(Codex, codexBaseURL)+"/wham/usage", nil)
+	if r != nil {
+		return *r
+	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	if id := c.extra["account_id"]; id != "" {
 		req.Header.Set("ChatGPT-Account-Id", id)

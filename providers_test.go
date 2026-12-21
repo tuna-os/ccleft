@@ -13,6 +13,33 @@ import (
 	"time"
 )
 
+func TestInvalidEndpointURLIsErrorNotPanic(t *testing.T) {
+	tests := []struct {
+		provider    Provider
+		credentials string
+	}{
+		{Claude, "token"},
+		{Codex, "token"},
+		{Copilot, "token"},
+		{DeepSeek, "token"},
+		{Kiro, "token"},
+		{Muse, "dca:token"},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.provider), func(t *testing.T) {
+			p := &Prober{Endpoints: map[Provider]string{tt.provider: "://bad"}}
+			r := p.Probe(context.Background(), Source{Provider: tt.provider, Credentials: tt.credentials})
+			if r.State != StateError || r.Cause != "invalid_endpoint" {
+				t.Fatalf("got %s/%s: %s", r.State, r.Cause, r.Message)
+			}
+			var pe *ProbeError
+			if !errors.As(r.Err(), &pe) || pe.Unwrap() == nil {
+				t.Fatalf("invalid endpoint error does not wrap its parse error: %v", r.Err())
+			}
+		})
+	}
+}
+
 // ---------------------------------------------------------------- Claude
 
 func TestClaudeUsage(t *testing.T) {
