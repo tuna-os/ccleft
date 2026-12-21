@@ -153,18 +153,25 @@ func parseKiroUsage(kr kiroResp) Reading {
 		headroom += max(*plan.Remaining, 0)
 
 		if ft := b.FreeTrialInfo; ft != nil && strings.EqualFold(ft.FreeTrialStatus, "ACTIVE") {
-			w := amountWindow("free_trial"+suffix, KindCredits, prec(ft.CurrentUsageWithPrecision, ft.CurrentUsage).V, prec(ft.UsageLimitWithPrecision, ft.UsageLimit).V, UnitCredits, parseTime(ft.FreeTrialExpiry))
-			w.Binding = false
-			ws = append(ws, w)
-			headroom += max(*w.Remaining, 0)
+			ftUsed, ftLimit := prec(ft.CurrentUsageWithPrecision, ft.CurrentUsage), prec(ft.UsageLimitWithPrecision, ft.UsageLimit)
+			if ftUsed.OK && ftLimit.OK {
+				w := amountWindow("free_trial"+suffix, KindCredits, ftUsed.V, ftLimit.V, UnitCredits, parseTime(ft.FreeTrialExpiry))
+				w.Binding = false
+				ws = append(ws, w)
+				headroom += max(*w.Remaining, 0)
+			}
 		}
 		sort.SliceStable(b.Bonuses, func(i, j int) bool { return b.Bonuses[i].BonusCode < b.Bonuses[j].BonusCode })
 		for _, bn := range b.Bonuses {
 			if bn.Status != "" && !strings.EqualFold(bn.Status, "ACTIVE") {
 				continue
 			}
+			bnUsed, bnLimit := prec(bn.CurrentUsageWithPrecision, bn.CurrentUsage), prec(bn.UsageLimitWithPrecision, bn.UsageLimit)
+			if !bnUsed.OK || !bnLimit.OK {
+				continue
+			}
 			id := "bonus:" + strings.ToLower(firstNonEmpty(bn.BonusCode, bn.DisplayName, "unnamed"))
-			w := amountWindow(id, KindCredits, prec(bn.CurrentUsageWithPrecision, bn.CurrentUsage).V, prec(bn.UsageLimitWithPrecision, bn.UsageLimit).V, UnitCredits, parseTime(bn.ExpiresAt))
+			w := amountWindow(id, KindCredits, bnUsed.V, bnLimit.V, UnitCredits, parseTime(bn.ExpiresAt))
 			w.Binding = false
 			ws = append(ws, w)
 			headroom += max(*w.Remaining, 0)
