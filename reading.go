@@ -257,14 +257,10 @@ func deriveState(ws []Window) State {
 
 func f64(v float64) *float64 { return &v }
 
+// clampPct uses the builtins rather than comparisons, whose boundary mutants
+// (< versus <=) are equivalent and would fail `make mutation`.
 func clampPct(v float64) float64 {
-	if v < 0 {
-		return 0
-	}
-	if v > 100 {
-		return 100
-	}
-	return v
+	return min(max(v, 0), 100)
 }
 
 // pctWindow builds a percent-only window from a used percentage.
