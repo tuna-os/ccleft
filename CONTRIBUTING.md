@@ -64,6 +64,21 @@ security release or advisory can fail this check on a pull request that
 changed nothing related. The fix is then a `Dockerfile` digest or dependency
 bump.
 
+When changing the quota logic in `reading.go` (state derivation and window
+calculations), also run the mutation tests:
+
+```
+make mutation
+```
+
+This runs a pinned [gremlins](https://gremlins.dev) release, which changes one
+operator at a time and expects a root package test to fail each time. It takes
+about a minute, needs network access the first time, and is not part of CI. Any
+`LIVED` or `NOT COVERED` mutant fails the command: add the missing assertion, or
+simplify the code if the mutant cannot change behavior. gremlins needs Go 1.25;
+an older Go downloads that toolchain unless `GOTOOLCHAIN=local` is set. The
+settings are in `Makefile` and `.gremlins.yaml`.
+
 Provider behavior is tested with `httptest` servers and recorded payloads under
 [`testdata/`](testdata/README.md). Tests must not contact live provider APIs or
 require credentials. `live_test.go` means its fixtures originated from

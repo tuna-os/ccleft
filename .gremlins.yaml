@@ -1,0 +1,19 @@
+# Configuration for `make mutation` (https://gremlins.dev).
+#
+# Thresholds live here rather than on the command line because gremlins v0.6.0
+# ignores its --threshold-* flags. It also fails a run whose score merely
+# equals the threshold, so 99.9 is how to ask for 100%.
+unleash:
+  timeout-coefficient: 30
+  threshold:
+    efficacy: 99.9
+    mutant-coverage: 99.9
+mutants:
+  invert-assignments:
+    enabled: true
+  invert-logical:
+    enabled: true
+  invert-loopctrl:
+    enabled: true
+  remove-self-assignments:
+    enabled: true
