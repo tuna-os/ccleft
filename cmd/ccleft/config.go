@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,6 +72,13 @@ func loadConfig(path string) (*Config, error) {
 	dec := yaml.NewDecoder(strings.NewReader(string(b)))
 	dec.KnownFields(true)
 	if err := dec.Decode(&c); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	// Decode reads one document; anything after it must not be silently ignored.
+	switch err := dec.Decode(new(yaml.Node)); {
+	case err == nil:
+		return nil, fmt.Errorf("%s: multiple YAML documents are not supported", path)
+	case !errors.Is(err, io.EOF):
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return &c, nil

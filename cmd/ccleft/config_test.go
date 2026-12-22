@@ -362,3 +362,36 @@ func FuzzLoadConfig(f *testing.F) {
 		_, _ = loadConfig(path)
 	})
 }
+
+func TestLoadConfigRejectsAdditionalDocuments(t *testing.T) {
+	const multiple = "multiple YAML documents"
+	for _, tc := range []struct {
+		name, body, wantErr string
+	}{
+		{name: "single document", body: "env_providers: false\n"},
+		{name: "explicit document markers", body: "---\nenv_providers: false\n...\n# trailing comment\n"},
+		{name: "second document with unknown key", body: "env_providers: false\n---\nhomez: []\n", wantErr: multiple},
+		{name: "second document with valid key", body: "env_providers: false\n---\nrefresh: 5m\n", wantErr: multiple},
+		{name: "malformed second document", body: "env_providers: false\n---\nhomes: [\n", wantErr: "yaml:"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "ccleft.yaml")
+			if err := os.WriteFile(path, []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			c, err := loadConfig(path)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if c.EnvProviders == nil || *c.EnvProviders {
+					t.Fatalf("env_providers = %v, want false", c.EnvProviders)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) || !strings.Contains(err.Error(), path) {
+				t.Fatalf("error = %v, want %q naming %s", err, tc.wantErr, path)
+			}
+		})
+	}
+}
