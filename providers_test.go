@@ -523,15 +523,24 @@ func TestAgyNonSuccessEnvelope(t *testing.T) {
 
 // ---------------------------------------------------------------- Gemini / Muse
 
+// Message text that users see in readings and in the notes of `ccleft probe`.
+const (
+	geminiShutdownMessage = "quota reads for Gemini CLI personal OAuth were shut down by Google in June 2026: loadCodeAssist returns UNSUPPORTED_CLIENT and retrieveUserQuota returns PERMISSION_DENIED; no remaining-quota source exists for this login type"
+	geminiAPIKeyMessage   = "no API exposes the per-project rate limits of Gemini API keys"
+	museAPIKeyMessage     = "cannot read the subscription quota with a Muse API-key login; only the device-code (OAuth) login exposes it"
+	museNoSubsMessage     = "the Muse Code account has no active subscription"
+	musePaymentMessage    = "the Muse Code account requires a payment method"
+)
+
 func TestUnsupportedProviders(t *testing.T) {
 	home := t.TempDir()
 	writeFile(t, filepath.Join(home, ".gemini", "oauth_creds.json"), `{"refresh_token":"1//x"}`)
 	r := Probe(context.Background(), Source{Provider: Gemini, Home: home})
-	if r.State != StateUnsupported || r.Cause != "api_shutdown" || !strings.Contains(r.Message, "UNSUPPORTED_CLIENT") || r.Account == "" {
+	if r.State != StateUnsupported || r.Cause != "api_shutdown" || r.Message != geminiShutdownMessage || r.Account == "" {
 		t.Fatalf("gemini: %+v", r)
 	}
 	r = Probe(context.Background(), Source{Provider: Muse, Env: map[string]string{"META_API_KEY": "mk-test"}})
-	if r.State != StateUnsupported || r.Cause != "api_key_login" {
+	if r.State != StateUnsupported || r.Cause != "api_key_login" || r.Message != museAPIKeyMessage {
 		t.Fatalf("muse: %+v", r)
 	}
 	r = Probe(context.Background(), Source{Provider: Muse})
@@ -543,7 +552,7 @@ func TestUnsupportedProviders(t *testing.T) {
 func TestGeminiOtherLogins(t *testing.T) {
 	// An API key: unsupported, and the account follows the key, not the home.
 	r := Probe(context.Background(), Source{Provider: Gemini, Env: map[string]string{"GEMINI_API_KEY": "gk-test"}})
-	if r.State != StateUnsupported || r.Cause != "api_key_login" || r.Account == "" {
+	if r.State != StateUnsupported || r.Cause != "api_key_login" || r.Message != geminiAPIKeyMessage || r.Account == "" {
 		t.Fatalf("gemini api key: %+v", r)
 	}
 	other := Probe(context.Background(), Source{Provider: Gemini, Env: map[string]string{"GOOGLE_API_KEY": "gk-other"}})
@@ -859,13 +868,13 @@ func TestMuseLimitedAndEdgeResponses(t *testing.T) {
 	t.Run("no subscription and payment required are unsupported", func(t *testing.T) {
 		u := newUpstream(t, serveJSON(200, fixture(t, "muse_key_no_subs.json")))
 		r := testProber(Muse, u, nil).Probe(context.Background(), Source{Provider: Muse, Credentials: "dca:synthetic"})
-		if r.State != StateUnsupported || r.Cause != "no_subscription" || r.Transient() {
+		if r.State != StateUnsupported || r.Cause != "no_subscription" || r.Message != museNoSubsMessage || r.Transient() {
 			t.Fatalf("no_subs = %+v", r)
 		}
 
 		u2 := newUpstream(t, serveJSON(200, []byte(`{"require_payment":true,"is_subs_active":false}`)))
 		r = testProber(Muse, u2, nil).Probe(context.Background(), Source{Provider: Muse, Credentials: "dca:synthetic"})
-		if r.State != StateUnsupported || r.Cause != "payment_required" || r.Transient() {
+		if r.State != StateUnsupported || r.Cause != "payment_required" || r.Message != musePaymentMessage || r.Transient() {
 			t.Fatalf("payment_required = %+v", r)
 		}
 	})
@@ -995,15 +1004,15 @@ func TestMuseIdentifyPathsAndStates(t *testing.T) {
 	// API-key logins (auth.json api_key, Source.Credentials without dca:, oauth LLM| token).
 	apiHome := t.TempDir()
 	writeFile(t, filepath.Join(apiHome, ".config", "muse", "auth.json"), `{"schema_version":1,"providers":{"meta":{"api_key":"LLM_stored_key"}}}`)
-	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: apiHome}); r.State != StateUnsupported || r.Cause != "api_key_login" {
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: apiHome}); r.State != StateUnsupported || r.Cause != "api_key_login" || r.Message != museAPIKeyMessage {
 		t.Fatalf("stored api_key = %+v", r)
 	}
-	if r := p.Probe(context.Background(), Source{Provider: Muse, Credentials: "LLM_override"}); r.State != StateUnsupported || r.Cause != "api_key_login" {
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Credentials: "LLM_override"}); r.State != StateUnsupported || r.Cause != "api_key_login" || r.Message != museAPIKeyMessage {
 		t.Fatalf("credentials api_key = %+v", r)
 	}
 	wrongKindHome := t.TempDir()
 	writeFile(t, filepath.Join(wrongKindHome, ".config", "muse", "auth.json"), `{"schema_version":1,"providers":{"meta":{"mechanism":"oauth","access_token":"LLM|wrong"}}}`)
-	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: wrongKindHome}); r.State != StateUnsupported || r.Cause != "api_key_login" {
+	if r := p.Probe(context.Background(), Source{Provider: Muse, Home: wrongKindHome}); r.State != StateUnsupported || r.Cause != "api_key_login" || r.Message != museAPIKeyMessage {
 		t.Fatalf("oauth LLM| = %+v", r)
 	}
 	if u.calls.Load() != beforeCalls {
