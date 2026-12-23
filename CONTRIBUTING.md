@@ -40,11 +40,17 @@ Run the same checks CI runs, in this order:
 ```
 gofmt -l .                        # must print nothing
 go vet ./...
+go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 go test -race -count=1 ./...      # drop -race if no C compiler is available
 CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/ccleft
 ```
 
 If `gofmt -l .` prints any file paths, run `gofmt -w .` before committing.
+
+This staticcheck release needs Go 1.26 or newer, so CI runs it only in the
+`stable` Go job. An older local Go downloads a newer toolchain unless
+`GOTOOLCHAIN=local` is set. Keep the version the same here, in `AGENTS.md` and
+in `.github/workflows/ci.yml`.
 
 For `Dockerfile` changes, also run `docker build -t ccleft:local .`.
 

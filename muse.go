@@ -22,7 +22,7 @@ import (
 
 const museBaseURL = "https://api.meta.ai"
 
-var errMuseAPIKey = errors.New("Muse API-key logins cannot read the subscription quota; only the device-code (OAuth) login exposes it")
+var errMuseAPIKey = errors.New("cannot read the subscription quota with a Muse API-key login; only the device-code (OAuth) login exposes it")
 
 func init() {
 	register(Muse, impl{identify: museIdentify, fetch: museFetch, cred: credentialSpec{
@@ -187,7 +187,7 @@ func museFetch(ctx context.Context, p *Prober, src Source, c credential) Reading
 func parseMuseKey(resp museKeyResp) Reading {
 	plan := strings.TrimSpace(resp.SubsTierName)
 	if resp.RequirePayment != nil && *resp.RequirePayment {
-		r := fail(Muse, StateUnsupported, "payment_required", errors.New("Muse Code account requires a payment method"))
+		r := fail(Muse, StateUnsupported, "payment_required", errors.New("the Muse Code account requires a payment method"))
 		r.Plan = plan
 		return r
 	}
@@ -197,7 +197,7 @@ func parseMuseKey(resp museKeyResp) Reading {
 		return r
 	}
 	if !*resp.IsSubsActive {
-		r := fail(Muse, StateUnsupported, "no_subscription", errors.New("Muse Code account has no active subscription"))
+		r := fail(Muse, StateUnsupported, "no_subscription", errors.New("the Muse Code account has no active subscription"))
 		r.Plan = plan
 		return r
 	}
