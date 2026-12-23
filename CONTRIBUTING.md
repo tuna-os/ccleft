@@ -139,6 +139,8 @@ feedback is resolved. This repository is maintained directly rather than as a
 fork; no upstream synchronization step is required. Keep [NOTICE](NOTICE)
 accurate when importing or adapting external work.
 
+Maintainers cut releases by following [RELEASING.md](RELEASING.md).
+
 ## License
 
 By contributing, you agree that your contribution is licensed under
