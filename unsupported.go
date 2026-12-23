@@ -13,7 +13,7 @@ import (
 // would fail the same way). Gemini API keys have per-project rate limits
 // that no endpoint exposes, so they are unsupported too.
 
-var errGeminiShutdown = errors.New("Google shut down quota reads for Gemini CLI personal OAuth in June 2026: loadCodeAssist returns UNSUPPORTED_CLIENT and retrieveUserQuota returns PERMISSION_DENIED; no remaining-quota source exists for this login type")
+var errGeminiShutdown = errors.New("quota reads for Gemini CLI personal OAuth were shut down by Google in June 2026: loadCodeAssist returns UNSUPPORTED_CLIENT and retrieveUserQuota returns PERMISSION_DENIED; no remaining-quota source exists for this login type")
 
 func init() {
 	register(Gemini, impl{identify: geminiIdentify, fetch: unreachableFetch, cred: credentialSpec{
@@ -42,7 +42,7 @@ func geminiIdentify(p *Prober, src Source) (credential, *Reading) {
 		return c, &r
 	}
 	if k := firstNonEmpty(src.Credentials, src.env("GEMINI_API_KEY"), src.env("GOOGLE_API_KEY")); k != "" {
-		r := fail(Gemini, StateUnsupported, "api_key_login", errors.New("Gemini API keys have per-project rate limits that no API exposes"))
+		r := fail(Gemini, StateUnsupported, "api_key_login", errors.New("no API exposes the per-project rate limits of Gemini API keys"))
 		c := credential{account: fingerprint(Gemini, "key:"+k)}
 		return c, &r
 	}
