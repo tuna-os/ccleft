@@ -399,6 +399,13 @@ func tlsFiles(flagCert, flagKey string, cfg *Config) (cert, key string, err erro
 }
 
 func runServe(args []string) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return runServeContext(ctx, args)
+}
+
+// runServeContext serves until ctx is done or the listener fails.
+func runServeContext(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	var c common
 	c.register(fs)
@@ -449,8 +456,9 @@ func runServe(args []string) error {
 	}
 	srv := &server{client: client}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	// Stops the refresh loop when the listener fails.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
 	cycle := func() {
 		srcs, err := buildSources(pl)

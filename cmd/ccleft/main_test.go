@@ -2,13 +2,25 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -272,5 +284,126 @@ func TestTLSFiles(t *testing.T) {
 	}
 	if _, _, err := tlsFiles("", "", &Config{TLSKey: "y"}); err == nil {
 		t.Fatal("key without cert must fail")
+	}
+}
+
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().String()
+}
+
+// startServe runs the server offline against an empty home. The returned stop
+// cancels its context and fails the test unless it then returns nil.
+func startServe(t *testing.T, args ...string) (stop func()) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	done := make(chan error, 1)
+	args = append([]string{"--no-env", "--home", t.TempDir()}, args...)
+	go func() { done <- runServeContext(ctx, args) }()
+	return func() {
+		t.Helper()
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("serve returned %v, want nil", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("serve did not shut down")
+		}
+	}
+}
+
+// waitReadings polls /readings until it holds a refresh other than after.
+func waitReadings(t *testing.T, hc *http.Client, base string, after time.Time) time.Time {
+	t.Helper()
+	var last error
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		res, err := hc.Get(base + "/readings")
+		if err != nil {
+			last = err
+			continue
+		}
+		var o Output
+		last = json.NewDecoder(res.Body).Decode(&o)
+		res.Body.Close()
+		if last == nil && !o.GeneratedAt.IsZero() && !o.GeneratedAt.Equal(after) {
+			return o.GeneratedAt
+		}
+	}
+	t.Fatalf("no new refresh from %s; last error: %v", base, last)
+	return time.Time{}
+}
+
+func TestRunServeRefreshesAndShutsDown(t *testing.T) {
+	addr := freeAddr(t)
+	stop := startServe(t, "--addr", addr, "--refresh", "20ms")
+	hc := &http.Client{Timeout: time.Second}
+	first := waitReadings(t, hc, "http://"+addr, time.Time{})
+	waitReadings(t, hc, "http://"+addr, first) // the ticker refreshed again
+	stop()
+	if res, err := hc.Get("http://" + addr + "/healthz"); err == nil {
+		res.Body.Close()
+		t.Fatal("still listening after shutdown")
+	}
+}
+
+// selfSigned writes a throwaway certificate for 127.0.0.1 and its key.
+func selfSigned(t *testing.T) (certFile, keyFile string, pool *x509.CertPool) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "ccleft-test"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	dir := t.TempDir()
+	certFile, keyFile = filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	mustWrite(t, certFile, string(certPEM))
+	mustWrite(t, keyFile, string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})))
+	pool = x509.NewCertPool()
+	pool.AppendCertsFromPEM(certPEM)
+	return certFile, keyFile, pool
+}
+
+func TestRunServeTLS(t *testing.T) {
+	certFile, keyFile, pool := selfSigned(t)
+	addr := freeAddr(t)
+	stop := startServe(t, "--addr", addr, "--tls-cert", certFile, "--tls-key", keyFile)
+	tr := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}
+	defer tr.CloseIdleConnections()
+	waitReadings(t, &http.Client{Timeout: time.Second, Transport: tr}, "https://"+addr, time.Time{})
+	stop()
+}
+
+func TestRunServeReturnsListenError(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	err = runServe([]string{"--no-env", "--home", t.TempDir(), "--addr", l.Addr().String()})
+	if !errors.Is(err, syscall.EADDRINUSE) {
+		t.Fatalf("error = %v, want address in use", err)
 	}
 }
