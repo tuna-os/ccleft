@@ -160,6 +160,7 @@ func TestRunServeRejectsInvalidClientConfig(t *testing.T) {
 		name     string
 		endpoint string
 		config   string
+		refresh  string
 		want     string
 	}{
 		{
@@ -177,6 +178,11 @@ func TestRunServeRejectsInvalidClientConfig(t *testing.T) {
 			config: "min_interval:\n  cloude: 1m\n",
 			want:   `unknown provider "cloude"`,
 		},
+		{
+			name:    "negative refresh",
+			refresh: "-1s",
+			want:    "--refresh must be positive",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -188,6 +194,9 @@ func TestRunServeRejectsInvalidClientConfig(t *testing.T) {
 				cfg := filepath.Join(t.TempDir(), "ccleft.yaml")
 				mustWrite(t, cfg, tt.config)
 				args = append(args, "--config", cfg)
+			}
+			if tt.refresh != "" {
+				args = append(args, "--refresh", tt.refresh)
 			}
 			err := runServe(args)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {

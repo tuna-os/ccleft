@@ -409,6 +409,9 @@ func runServe(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if *refresh < 0 {
+		return errors.New("--refresh must be positive")
+	}
 	cfg, err := loadCfg(c.config)
 	if err != nil {
 		return err
