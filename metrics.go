@@ -43,11 +43,20 @@ func WritePrometheus(w io.Writer, rs []Reading) error {
 	add := func(name string, labels [][2]string, v float64) {
 		by[name].lines = append(by[name].lines, name+fmtLabels(labels)+" "+strconv.FormatFloat(v, 'f', -1, 64))
 	}
+	// Readings that share provider, account and agent label sets would emit
+	// identical series (Merge keeps accountless readings separate). Keep the
+	// first and drop the rest whole, so one scrape never mixes their windows.
+	seen := map[string]bool{}
 	for _, r := range rs {
 		acct := [][2]string{{"provider", string(r.Provider)}, {"account", r.Account}}
 		if len(r.Agents) > 0 {
 			acct = append(acct, [2]string{"agent", strings.Join(r.Agents, ",")})
 		}
+		id := fmtLabels(acct)
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
 		for _, st := range States {
 			v := 0.0
 			if r.State == st {
