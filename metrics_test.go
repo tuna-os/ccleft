@@ -71,3 +71,32 @@ func TestPrometheusAgentLabelOnlyWhenConfigured(t *testing.T) {
 		t.Fatalf("unconfigured reading changed:\n%s", out)
 	}
 }
+
+// Merge keeps readings without an account separate, so two credential-less
+// homes of one provider reach WritePrometheus with identical label sets. The
+// exposition must carry each metric+label set at most once, or a scrape can
+// be rejected as a whole.
+func TestWritePrometheusNoDuplicateSeriesForAccountlessReadings(t *testing.T) {
+	var buf bytes.Buffer
+	err := WritePrometheus(&buf, []Reading{
+		{Provider: Claude, State: StateAuthRequired, Homes: []string{"/tmp/h1"}},
+		{Provider: Claude, State: StateAuthRequired, Homes: []string{"/tmp/h2"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		series := line[:strings.LastIndexByte(line, ' ')]
+		if seen[series] {
+			t.Errorf("duplicate series %s in:\n%s", series, buf.String())
+		}
+		seen[series] = true
+	}
+	if !seen[`ccleft_state{provider="claude",account="",state="auth_required"}`] {
+		t.Errorf("accountless reading missing from:\n%s", buf.String())
+	}
+}
