@@ -446,3 +446,33 @@ func TestClientCopilot404AfterOKIsUnsupported(t *testing.T) {
 		t.Fatalf("got %+v", r)
 	}
 }
+
+// A 200 with an undecodable body is a definitive schema error: it must not be
+// answered with the cached last-good reading, which would present a proxy's
+// login page as an old quota.
+func TestClientSchemaErrorAfterOKIsNotStale(t *testing.T) {
+	var bad atomic.Bool
+	u := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		if bad.Load() {
+			serveJSON(200, []byte(`<html>proxy login</html>`))(w, r)
+			return
+		}
+		serveJSON(200, fixture(t, "claude_usage.json"))(w, r)
+	})
+	clk := &clock{t: testNow}
+	c := &Client{Prober: testProber(Claude, u, clk), MinInterval: map[Provider]time.Duration{Claude: time.Minute}, BaseBackoff: 30 * time.Second, MaxBackoff: 10 * time.Minute}
+	src := Source{Provider: Claude, Home: claudeHome(t, "schema")}
+	if r := c.Get(context.Background(), src); r.State != StateOK {
+		t.Fatalf("first: %s", r.State)
+	}
+	bad.Store(true)
+	clk.Advance(5 * time.Minute)
+	r := c.Get(context.Background(), src)
+	if r.State != StateError || r.Cause != "schema" || r.Stale || r.Transient() || r.RetryAt != nil || len(r.Windows) != 0 {
+		t.Fatalf("got %+v", r)
+	}
+	// the cached answer between probes stays the error
+	if r := c.Get(context.Background(), src); r.State != StateError || r.Stale {
+		t.Fatalf("cached: %+v", r)
+	}
+}

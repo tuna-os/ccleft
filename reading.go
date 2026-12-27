@@ -182,7 +182,7 @@ type Reading struct {
 	// retryAfter carries a provider-supplied Retry-After to the Client.
 	retryAfter time.Duration
 	// transient marks failures worth serving last-good over (429, network,
-	// 5xx, a refreshable expired token).
+	// 5xx, a refreshable expired token). Schema errors are definitive.
 	transient bool
 	// err is the underlying error, for errors.Is/As by library callers.
 	err error
@@ -236,7 +236,9 @@ func fail(p Provider, st State, cause string, err error) Reading {
 	if err != nil {
 		r.Message = err.Error()
 	}
-	r.transient = st == StateRateLimited || st == StateError
+	// A schema failure is a definitive answer: serving last-good over it would
+	// present a corrupted or unrecognized response as an old quota.
+	r.transient = st == StateRateLimited || (st == StateError && cause != "schema")
 	return r
 }
 

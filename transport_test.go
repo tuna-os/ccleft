@@ -96,7 +96,7 @@ func TestHTTPJSONFailures(t *testing.T) {
 	t.Run("non-JSON 2xx body is a schema error", func(t *testing.T) {
 		u := newUpstream(t, serveJSON(200, []byte(`<html>not json</html>`)))
 		r := (&Prober{}).httpJSON(ctx, Kiro, newJSONRequest(t, u.URL), &out)
-		if r == nil || r.State != StateError || r.Cause != "schema" || !r.Transient() {
+		if r == nil || r.State != StateError || r.Cause != "schema" || r.Transient() {
 			t.Fatalf("got %+v", r)
 		}
 		if !strings.Contains(r.Message, "not json") {
