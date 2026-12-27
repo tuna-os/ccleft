@@ -1084,3 +1084,39 @@ func TestOpenCodeUnmetered(t *testing.T) {
 		t.Fatalf("opencode: %+v", r)
 	}
 }
+
+func TestOpenCodeSingleXDGHomeRoot(t *testing.T) {
+	cwd := t.TempDir()
+	writeFile(t, filepath.Join(cwd, "opencode", "auth.json"), `{"x":{"type":"api","key":"sk-secret"}}`)
+	writeFile(t, filepath.Join(cwd, "opencode", "opencode.json"), `{}`)
+	t.Chdir(cwd)
+
+	for _, tc := range []struct {
+		name  string
+		env   map[string]string
+		paths int
+	}{
+		{name: "data only", env: map[string]string{"XDG_DATA_HOME": t.TempDir()}, paths: 1},
+		{name: "config only", env: map[string]string{"XDG_CONFIG_HOME": t.TempDir()}, paths: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := Source{Provider: OpenCode, Env: tc.env}
+			paths := opencodePaths(src)
+			if len(paths) != tc.paths {
+				t.Fatalf("opencodePaths = %q, want %d paths", paths, tc.paths)
+			}
+			for _, p := range paths {
+				if !filepath.IsAbs(p) {
+					t.Errorf("opencodePaths returned working-directory-relative path %q", p)
+				}
+			}
+			if got := DetectHome("", tc.env); len(got) != 0 {
+				t.Fatalf("DetectHome with empty home and %s detected: %+v", tc.name, got)
+			}
+			r := Probe(context.Background(), src)
+			if r.State != StateAuthRequired || r.Cause != "no_credentials" {
+				t.Fatalf("Probe with empty home and %s: %+v", tc.name, r)
+			}
+		})
+	}
+}

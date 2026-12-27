@@ -32,11 +32,17 @@ func opencodePaths(src Source) []string {
 	if data == "" && cfg == "" {
 		return nil
 	}
-	return []string{
-		filepath.Join(data, "opencode", "auth.json"),
-		filepath.Join(cfg, "opencode", "opencode.json"),
-		filepath.Join(cfg, "opencode", "opencode.jsonc"),
+	var paths []string
+	if data != "" {
+		paths = append(paths, filepath.Join(data, "opencode", "auth.json"))
 	}
+	if cfg != "" {
+		paths = append(paths,
+			filepath.Join(cfg, "opencode", "opencode.json"),
+			filepath.Join(cfg, "opencode", "opencode.jsonc"),
+		)
+	}
+	return paths
 }
 
 func opencodeDetect(src Source) bool {
