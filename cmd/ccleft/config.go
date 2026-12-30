@@ -171,7 +171,12 @@ func buildSources(pl plan) ([]ccleft.Source, error) {
 				if err != nil {
 					return nil, err
 				}
-				filter = append(filter, p)
+				if want(p, pl.providers) {
+					filter = append(filter, p)
+				}
+			}
+			if len(filter) == 0 {
+				continue // nothing allowed here; do not auto-detect
 			}
 		}
 		if len(filter) == 0 {
