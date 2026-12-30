@@ -49,7 +49,6 @@ func TestBuildSourcesHomes(t *testing.T) {
 				},
 			},
 		},
-		providers:    []ccleft.Provider{ccleft.Codex},
 		envProviders: false,
 	})
 	if err != nil {
@@ -108,6 +107,48 @@ func TestBuildSourcesHomes(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("sources mismatch\n got: %#v\nwant: %#v", got, want)
+	}
+}
+
+func TestBuildSourcesHomeProvidersIntersectFilter(t *testing.T) {
+	home := t.TempDir()
+	resetSourcePlanningEnv(t, t.TempDir())
+	// Credentials auto-detection would find, to catch a fall-through to it.
+	auth := filepath.Join(home, ".codex", "auth.json")
+	if err := os.MkdirAll(filepath.Dir(auth), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(auth, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if len(ccleft.DetectHome(home, nil)) == 0 {
+		t.Fatal("fixture home is not auto-detected")
+	}
+
+	for _, tc := range []struct {
+		name   string
+		filter []ccleft.Provider
+		want   []ccleft.Provider
+	}{
+		{name: "overlap", filter: []ccleft.Provider{ccleft.Codex}, want: []ccleft.Provider{ccleft.Codex}},
+		{name: "disjoint", filter: []ccleft.Provider{ccleft.Kiro}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := buildSources(plan{
+				homes:     []HomeConfig{{Path: home, Providers: []string{"claude", "codex"}}},
+				providers: tc.filter,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var providers []ccleft.Provider
+			for _, s := range got {
+				providers = append(providers, s.Provider)
+			}
+			if !reflect.DeepEqual(providers, tc.want) {
+				t.Fatalf("providers = %v, want %v", providers, tc.want)
+			}
+		})
 	}
 }
 
@@ -241,6 +282,29 @@ func TestBuildSourcesCredentialErrors(t *testing.T) {
 			t.Fatalf("error = %v", err)
 		}
 	})
+
+	for _, tt := range []struct{ name, content string }{
+		{"empty credentials file", ""},
+		{"whitespace-only credentials file", " \n\t\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			resetSourcePlanningEnv(t, filepath.Join(root, "home"))
+			file := filepath.Join(root, "credentials")
+			if err := os.WriteFile(file, []byte(tt.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := buildSources(plan{extra: []SourceConf{{
+				Provider:        "claude",
+				Label:           "team-file",
+				CredentialsFile: file,
+			}}})
+			want := "source claude/team-file: file " + file + " is empty"
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("error = %v, want %q", err, want)
+			}
+		})
+	}
 
 	t.Run("missing credentials file", func(t *testing.T) {
 		root := t.TempDir()
