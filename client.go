@@ -2,6 +2,7 @@ package ccleft
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"sort"
@@ -25,7 +26,8 @@ var DefaultMinInterval = map[Provider]time.Duration{
 //
 //   - per-account keying: sources are keyed by (provider, account
 //     fingerprint), so N homes sharing one account make ONE upstream call;
-//   - single-flight: concurrent Get calls for one account share one call;
+//   - single-flight: concurrent Get calls for one account share one call
+//     (if its caller cancels, the others probe again);
 //   - per-account rate limiting: at most one upstream call per MinInterval
 //     (less a 5%, ≤30 s tolerance for scheduling jitter);
 //   - Retry-After + exponential backoff on 429 / network / 5xx;
@@ -119,6 +121,9 @@ type call struct {
 	done chan struct{}
 	r    Reading
 	cred string
+	// abandoned marks a probe that failed because its caller cancelled: the
+	// result is that caller's alone, so waiters probe again.
+	abandoned bool
 }
 
 // NewClient returns a Client using p (DefaultProber when nil).
@@ -211,18 +216,27 @@ func (c *Client) Get(ctx context.Context, src Source) Reading {
 			continue
 		}
 		c.mu.Unlock()
-		select {
-		case <-inflight.done:
-		case <-ctx.Done():
+		gaveUp := func() Reading {
 			r := fail(src.Provider, StateError, "timeout", fmt.Errorf("waiting for in-flight probe: %w", ctx.Err()))
 			r.Account = acct
 			return r
 		}
-		if !refusedOther(inflight.r, inflight.cred, cred) {
+		select {
+		case <-inflight.done:
+		case <-ctx.Done():
+			return gaveUp()
+		}
+		if inflight.abandoned {
+			// Never probe with a dead context: an expired deadline would
+			// be recorded against the account.
+			if ctx.Err() != nil {
+				return gaveUp()
+			}
+		} else if !refusedOther(inflight.r, inflight.cred, cred) {
 			return cloneReading(inflight.r)
 		}
-		// The provider refused that home's credential, not this one: go
-		// round again and measure with this one.
+		// The other caller cancelled, or the provider refused that home's
+		// credential and not this one: go round again and measure.
 		c.mu.Lock()
 	}
 	c.mu.Unlock()
@@ -248,7 +262,12 @@ func (c *Client) Get(ctx context.Context, src Source) Reading {
 		}
 	}
 	var out Reading
-	if r.State == StateAuthRequired && cred != "" {
+	if r.State == StateError && errors.Is(ctx.Err(), context.Canceled) {
+		// The caller gave up, which says nothing about the account: no
+		// failure count, no backoff, nothing cached.
+		cl.abandoned = true
+		out = c.staleOr(e, r)
+	} else if r.State == StateAuthRequired && cred != "" {
 		// Kept against the credential and out of e.last, which the other
 		// homes of this account are served from.
 		if e.rejected == nil {

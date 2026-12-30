@@ -476,3 +476,63 @@ func TestClientSchemaErrorAfterOKIsNotStale(t *testing.T) {
 		t.Fatalf("cached: %+v", r)
 	}
 }
+
+// One caller giving up says nothing about the account: no failure count, no
+// backoff, and the next caller is measured.
+func TestCancelledGetIsNotRecordedAgainstTheAccount(t *testing.T) {
+	u := newUpstream(t, serveJSON(200, fixture(t, "claude_usage.json")))
+	clk := &clock{t: testNow}
+	c := &Client{Prober: testProber(Claude, u, clk), MinInterval: map[Provider]time.Duration{Claude: time.Minute}}
+	src := Source{Provider: Claude, Home: claudeHome(t, "a")}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if r := c.Get(cancelled, src); r.State != StateError || r.RetryAt != nil {
+		t.Fatalf("cancelled: got %s/%s RetryAt=%v, want an error with no backoff", r.State, r.Cause, r.RetryAt)
+	}
+	if r := c.Get(context.Background(), src); r.State != StateOK || r.Stale || u.calls.Load() != 1 {
+		t.Fatalf("after cancel: got %s/%s stale=%v calls=%d, want ok from upstream", r.State, r.Cause, r.Stale, u.calls.Load())
+	}
+
+	// With a last-good reading, only the cancelled caller sees it as stale.
+	clk.Advance(2 * time.Minute)
+	if r := c.Get(cancelled, src); r.State != StateOK || !r.Stale || r.RetryAt != nil {
+		t.Fatalf("cancelled after ok: got %s stale=%v RetryAt=%v, want stale last-good", r.State, r.Stale, r.RetryAt)
+	}
+	if r := c.Get(context.Background(), src); r.State != StateOK || r.Stale || u.calls.Load() != 2 {
+		t.Fatalf("after second cancel: got %s/%s stale=%v calls=%d, want a fresh ok", r.State, r.Cause, r.Stale, u.calls.Load())
+	}
+}
+
+// A waiter whose own context is live must not be handed the result of the
+// in-flight caller's cancellation.
+func TestWaiterRetriesWhenInFlightCallerCancels(t *testing.T) {
+	usage := fixture(t, "claude_usage.json")
+	var first atomic.Bool
+	u := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		if first.CompareAndSwap(false, true) {
+			<-r.Context().Done()
+			return
+		}
+		serveJSON(200, usage)(w, r)
+	})
+	c := NewClient(testProber(Claude, u, nil))
+	src := Source{Provider: Claude, Home: claudeHome(t, "a")}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	leader := make(chan Reading, 1)
+	go func() { leader <- c.Get(ctx, src) }()
+	for u.calls.Load() == 0 { // the leader's call is in flight
+		time.Sleep(time.Millisecond)
+	}
+	waiter := make(chan Reading, 1)
+	go func() { waiter <- c.Get(context.Background(), src) }()
+	time.Sleep(20 * time.Millisecond) // let it reach the in-flight call
+	cancel()
+	if r := <-leader; r.State != StateError {
+		t.Fatalf("cancelled leader: state %s, want error", r.State)
+	}
+	if r := <-waiter; r.State != StateOK || r.Stale {
+		t.Fatalf("waiter got %s/%s stale=%v, want its own ok measurement", r.State, r.Cause, r.Stale)
+	}
+}
