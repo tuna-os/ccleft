@@ -225,6 +225,9 @@ func buildSources(pl plan) ([]ccleft.Source, error) {
 				return nil, fmt.Errorf("source %s/%s: %w", sc.Provider, sc.Label, err)
 			}
 			s.Credentials = strings.TrimSpace(string(b))
+			if s.Credentials == "" {
+				return nil, fmt.Errorf("source %s/%s: file %s is empty", sc.Provider, sc.Label, sc.CredentialsFile)
+			}
 		}
 		out = append(out, s)
 	}

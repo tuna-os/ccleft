@@ -242,6 +242,29 @@ func TestBuildSourcesCredentialErrors(t *testing.T) {
 		}
 	})
 
+	for _, tt := range []struct{ name, content string }{
+		{"empty credentials file", ""},
+		{"whitespace-only credentials file", " \n\t\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			resetSourcePlanningEnv(t, filepath.Join(root, "home"))
+			file := filepath.Join(root, "credentials")
+			if err := os.WriteFile(file, []byte(tt.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := buildSources(plan{extra: []SourceConf{{
+				Provider:        "claude",
+				Label:           "team-file",
+				CredentialsFile: file,
+			}}})
+			want := "source claude/team-file: file " + file + " is empty"
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("error = %v, want %q", err, want)
+			}
+		})
+	}
+
 	t.Run("missing credentials file", func(t *testing.T) {
 		root := t.TempDir()
 		resetSourcePlanningEnv(t, filepath.Join(root, "home"))
