@@ -416,3 +416,28 @@ func TestRunServeReturnsListenError(t *testing.T) {
 		t.Fatalf("error = %v, want address in use", err)
 	}
 }
+
+func TestCommandsRejectPositionalArguments(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	// A cancelled context makes serve return at once if it gets as far as listening.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	args := []string{"--no-env", "extra", "--json"}
+	for name, run := range map[string]func() error{
+		"probe": func() error { return runProbe(args, &bytes.Buffer{}) },
+		"serve": func() error { return runServeContext(ctx, args) },
+	} {
+		if err := run(); err == nil || !strings.Contains(err.Error(), `"extra"`) {
+			t.Errorf("%s: err = %v, want it to name the unexpected argument", name, err)
+		}
+	}
+}
+
+func TestCommandsTreatHelpAsSuccess(t *testing.T) {
+	if err := runProbe([]string{"--help"}, &bytes.Buffer{}); err != nil {
+		t.Errorf("probe --help: %v", err)
+	}
+	if err := runServeContext(context.Background(), []string{"--help"}); err != nil {
+		t.Errorf("serve --help: %v", err)
+	}
+}

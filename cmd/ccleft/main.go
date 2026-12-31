@@ -175,6 +175,18 @@ func loadCfg(path string) (*Config, error) {
 	return loadConfig(path)
 }
 
+// parseFlags parses args and rejects positional arguments: the flag package
+// stops at the first one, which would silently drop every flag after it.
+func parseFlags(fs *flag.FlagSet, args []string) error {
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("%s: unexpected argument %q", fs.Name(), fs.Arg(0))
+	}
+	return nil
+}
+
 // Output is the JSON document printed by probe --json and served on /readings.
 type Output struct {
 	GeneratedAt time.Time        `json:"generated_at"`
@@ -187,7 +199,10 @@ func runProbe(args []string, stdout io.Writer) error {
 	c.register(fs)
 	asJSON := fs.Bool("json", false, "print JSON")
 	timeout := fs.Duration("timeout", 2*time.Minute, "overall deadline")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
 		return err
 	}
 	cfg, err := loadCfg(c.config)
@@ -413,7 +428,10 @@ func runServeContext(ctx context.Context, args []string) error {
 	refresh := fs.Duration("refresh", 0, "refresh interval (default 5m)")
 	tlsCert := fs.String("tls-cert", "", "TLS certificate file (PEM); with --tls-key serves HTTPS")
 	tlsKey := fs.String("tls-key", "", "TLS private key file (PEM)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
 		return err
 	}
 	if *refresh < 0 {
