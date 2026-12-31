@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -170,7 +171,11 @@ func parseKiroUsage(kr kiroResp) Reading {
 			if !bnUsed.OK || !bnLimit.OK {
 				continue
 			}
-			id := "bonus:" + strings.ToLower(firstNonEmpty(bn.BonusCode, bn.DisplayName, "unnamed"))
+			base := "bonus:" + strings.ToLower(firstNonEmpty(bn.BonusCode, bn.DisplayName, "unnamed"))
+			id := base + suffix
+			for n := 2; slices.ContainsFunc(ws, func(w Window) bool { return w.ID == id }); n++ {
+				id = fmt.Sprintf("%s:%d%s", base, n, suffix)
+			}
 			w := amountWindow(id, KindCredits, bnUsed.V, bnLimit.V, UnitCredits, parseTime(bn.ExpiresAt))
 			w.Binding = false
 			ws = append(ws, w)

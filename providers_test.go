@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -679,6 +680,70 @@ func TestKiroSkipsBonusWithoutUsage(t *testing.T) {
 	if r.State != StateError || r.Cause != "schema" {
 		t.Fatalf("missing plan usage got %s/%s, want schema error", r.State, r.Cause)
 	}
+}
+
+// assertUniqueWindows checks that r carries exactly the windows in want and
+// that they render to distinct Prometheus series.
+func assertUniqueWindows(t *testing.T, r Reading, want ...string) {
+	t.Helper()
+	var got []string
+	for _, w := range r.Windows {
+		got = append(got, w.ID)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("window IDs = %q, want %q", got, want)
+	}
+	var out bytes.Buffer
+	if err := WritePrometheus(&out, []Reading{r}); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		series := line[:strings.LastIndex(line, " ")]
+		if !strings.HasPrefix(line, "#") && seen[series] {
+			t.Errorf("repeated series %s", series)
+		}
+		seen[series] = true
+	}
+}
+
+func TestWindowIDsAreUnique(t *testing.T) {
+	for _, tc := range []struct {
+		name, payload string
+		want          []string
+	}{
+		{"kiro same bonus in two breakdowns", `{"usageBreakdownList": [
+			{"resourceType": "CREDIT", "currentUsage": 1, "usageLimit": 100,
+			 "bonuses": [{"bonusCode": "WELCOME", "status": "ACTIVE", "currentUsage": 2, "usageLimit": 100}]},
+			{"resourceType": "AGENTIC_REQUEST", "currentUsage": 1, "usageLimit": 100,
+			 "bonuses": [{"bonusCode": "WELCOME", "status": "ACTIVE", "currentUsage": 40, "usageLimit": 100}]}
+		]}`, []string{"plan:credit", "bonus:welcome:credit", "plan:agentic_request", "bonus:welcome:agentic_request"}},
+		{"kiro two unnamed bonuses", `{"usageBreakdownList": [{"currentUsage": 1, "usageLimit": 100, "bonuses": [
+			{"currentUsage": 2, "usageLimit": 100},
+			{"currentUsage": 40, "usageLimit": 100}
+		]}]}`, []string{"plan", "bonus:unnamed", "bonus:unnamed:2"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var kr kiroResp
+			if err := json.Unmarshal([]byte(tc.payload), &kr); err != nil {
+				t.Fatal(err)
+			}
+			assertUniqueWindows(t, parseKiroUsage(kr), tc.want...)
+		})
+	}
+
+	t.Run("codex shared metered_feature", func(t *testing.T) {
+		var u codexUsage
+		if err := json.Unmarshal([]byte(`{"additional_rate_limits": [
+			{"limit_name": "A", "metered_feature": "codex_x", "rate_limit": {"primary_window": {"used_percent": 20}}},
+			{"limit_name": "B", "metered_feature": "codex_x", "rate_limit": {"primary_window": {"used_percent": 90}}},
+			{"limit_name": "B", "metered_feature": "codex_x", "rate_limit": {"primary_window": {"used_percent": 50}}}
+		]}`), &u); err != nil {
+			t.Fatal(err)
+		}
+		assertUniqueWindows(t, parseCodexUsage(u, time.Now()),
+			"codex_x:five_hour", "codex_x:b:five_hour", "codex_x:b:2:five_hour")
+	})
 }
 
 func TestKiroLimitedAndAuth(t *testing.T) {
