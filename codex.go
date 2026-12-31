@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -239,9 +240,10 @@ func codexWindow(w *codexWin, scope string, fallback Kind, now time.Time) (Windo
 
 func parseCodexUsage(u codexUsage, now time.Time) Reading {
 	var ws []Window
-	addLimit := func(l *codexLimit, scope string) {
+	// limitWindows returns the windows of one limit under scope.
+	limitWindows := func(l *codexLimit, scope string) (out []Window) {
 		if l == nil {
-			return
+			return nil
 		}
 		pw, sw := l.PrimaryWindow, l.SecondaryWindow
 		if pw == nil {
@@ -251,16 +253,31 @@ func parseCodexUsage(u codexUsage, now time.Time) Reading {
 			sw = l.Secondary
 		}
 		if w, ok := codexWindow(pw, scope, KindFiveHour, now); ok {
-			ws = append(ws, w)
+			out = append(out, w)
 		}
 		if w, ok := codexWindow(sw, scope, KindWeekly, now); ok {
-			ws = append(ws, w)
+			out = append(out, w)
 		}
+		return out
 	}
-	addLimit(u.RateLimit, "")
-	addLimit(u.CodeReviewRateLimit, "code_review")
+	taken := func(w Window) bool {
+		return slices.ContainsFunc(ws, func(o Window) bool { return o.ID == w.ID })
+	}
+	ws = append(ws, limitWindows(u.RateLimit, "")...)
+	ws = append(ws, limitWindows(u.CodeReviewRateLimit, "code_review")...)
 	for _, a := range u.AdditionalRateLimits {
-		addLimit(a.RateLimit, strings.ToLower(firstNonEmpty(a.MeteredFeature, a.LimitName, "additional")))
+		scope := strings.ToLower(firstNonEmpty(a.MeteredFeature, a.LimitName, "additional"))
+		add := limitWindows(a.RateLimit, scope)
+		// Limits can share a metered_feature: tell them apart by limit name,
+		// then by number, only when an ID is already in use.
+		if name := strings.ToLower(a.LimitName); name != "" && name != scope && slices.ContainsFunc(add, taken) {
+			scope += ":" + name
+			add = limitWindows(a.RateLimit, scope)
+		}
+		for n := 2; slices.ContainsFunc(add, taken); n++ {
+			add = limitWindows(a.RateLimit, fmt.Sprintf("%s:%d", scope, n))
+		}
+		ws = append(ws, add...)
 	}
 	if len(ws) == 0 {
 		return fail(Codex, StateError, "schema", errors.New("codex usage: no rate_limit window carried a percentage (unrecognized schema)"))
