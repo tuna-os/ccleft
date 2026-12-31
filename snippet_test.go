@@ -5,17 +5,17 @@ import (
 	"testing"
 )
 
-// Every prefix maskSecrets knows must hide the token that follows it. The
-// existing TestMaskSecrets only covers ksk_, Bearer and ghp_.
+// Every prefix maskSecrets knows, and every documented GitHub token form, must
+// hide the whole token that follows it. All token values are fake.
 func TestSnippetMasksEachTokenPrefix(t *testing.T) {
-	for _, pfx := range []string{"Bearer ", "ksk_", "sk-", "ghp_", "gho_", "ghu_", "github_pat_"} {
+	for _, pfx := range []string{
+		"Bearer ", "ksk_", "sk-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_",
+		"github_pat_", "dca:", "LLM|", "LLM_",
+	} {
 		t.Run(strings.TrimSpace(pfx), func(t *testing.T) {
-			got := snippet([]byte("bad credential " + pfx + "SECRET123 rejected"))
-			if strings.Contains(got, "SECRET123") {
-				t.Fatalf("token leaked: %q", got)
-			}
-			if !strings.Contains(got, "<redacted>") || !strings.HasSuffix(got, " rejected") {
-				t.Fatalf("want token replaced in place, got %q", got)
+			got := snippet([]byte("bad credential " + pfx + "FAKE0000 rejected"))
+			if want := "bad credential <redacted> rejected"; got != want {
+				t.Fatalf("snippet = %q, want %q", got, want)
 			}
 		})
 	}
