@@ -356,6 +356,27 @@ func TestBuildSourcesRejectsInvalidProviders(t *testing.T) {
 	}
 }
 
+func TestBuildSourcesAutoDetectsGeminiAPIKey(t *testing.T) {
+	for _, k := range []string{"GEMINI_API_KEY", "GOOGLE_API_KEY"} {
+		t.Run(k, func(t *testing.T) {
+			home := t.TempDir()
+			resetSourcePlanningEnv(t, home)
+			t.Setenv(k, "synthetic-gemini-key")
+
+			srcs, err := buildSources(plan{homes: []HomeConfig{{Path: home}}, envProviders: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(srcs) != 1 || srcs[0].Provider != ccleft.Gemini {
+				t.Fatalf("sources = %#v, want the gemini source", srcs)
+			}
+			if r := (&ccleft.Prober{}).Probe(context.Background(), srcs[0]); r.Cause != "api_key_login" {
+				t.Fatalf("probe = %s/%s, want unsupported/api_key_login", r.State, r.Cause)
+			}
+		})
+	}
+}
+
 // Every credential env key a provider declares must reach a probe that does
 // not report no_credentials, however the CLI builds the source.
 func TestBuildSourcesDeclaredEnvKeysReachProbe(t *testing.T) {

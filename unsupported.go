@@ -17,10 +17,11 @@ var errGeminiShutdown = errors.New("quota reads for Gemini CLI personal OAuth we
 
 func init() {
 	register(Gemini, impl{identify: geminiIdentify, fetch: unreachableFetch, cred: credentialSpec{
-		order:  4,
-		keys:   []string{"GEMINI_API_KEY", "GOOGLE_API_KEY"},
-		dirs:   []string{"GEMINI_CLI_HOME"},
-		detect: func(src Source) bool { return fileExists(geminiOAuthPath(src)) },
+		order:     4,
+		keys:      []string{"GEMINI_API_KEY", "GOOGLE_API_KEY"},
+		dirs:      []string{"GEMINI_CLI_HOME"},
+		envDetect: []string{"GEMINI_API_KEY", "GOOGLE_API_KEY"},
+		detect:    func(src Source) bool { return fileExists(geminiOAuthPath(src)) },
 	}})
 }
 
