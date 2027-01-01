@@ -193,8 +193,8 @@ ccleft serve [--addr 127.0.0.1:9464] [--refresh 5m] [--tls-cert FILE --tls-key F
 - No `--home`: probes `$HOME` (CLI convenience only).
 - No `--provider`: auto-detects per home from files present (claude, codex,
   agy, gemini, muse, copilot-editor-token) plus API-key providers in the process env
-  (`KIRO_API_KEY`, `DEEPSEEK_API_KEY`, `META_API_KEY`, `MUSE_API_KEY`,
-  `COPILOT_GITHUB_TOKEN`).
+  (`GEMINI_API_KEY`, `GOOGLE_API_KEY`, `KIRO_API_KEY`, `DEEPSEEK_API_KEY`,
+  `META_API_KEY`, `MUSE_API_KEY`, `COPILOT_GITHUB_TOKEN`).
   `GH_TOKEN`/gh `hosts.yml` alone does not trigger Copilot — ask for it with
   `--provider copilot`.
 - `--endpoint provider=URL` points a provider at a mock or regional endpoint.

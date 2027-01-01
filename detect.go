@@ -22,8 +22,8 @@ func DetectHome(home string, env map[string]string) []Source {
 }
 
 // DetectEnv returns a Source for every API-key provider whose key is set in
-// env: KIRO_API_KEY, DEEPSEEK_API_KEY, META_API_KEY / MUSE_API_KEY and
-// COPILOT_GITHUB_TOKEN. GH_TOKEN and GITHUB_TOKEN do not create a Copilot
+// env: GEMINI_API_KEY / GOOGLE_API_KEY, KIRO_API_KEY, DEEPSEEK_API_KEY,
+// META_API_KEY / MUSE_API_KEY and COPILOT_GITHUB_TOKEN. GH_TOKEN and GITHUB_TOKEN do not create a Copilot
 // source on their own; they only authenticate one that already exists.
 func DetectEnv(env map[string]string) []Source {
 	var out []Source

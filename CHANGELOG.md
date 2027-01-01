@@ -51,6 +51,8 @@ commit through [221acee].
 
 ### Fixed
 
+- `GEMINI_API_KEY` or `GOOGLE_API_KEY` alone is auto-detected and reports
+  Gemini as `unsupported` (`api_key_login`). ([#213])
 - A `Client.Get` whose context is cancelled no longer puts the account into
   backoff or hands the cancelled result to other callers. ([#200])
 - Homes that share one `agy` login are recognized as one account. ([#3])
@@ -130,3 +132,4 @@ commit through [221acee].
 [#178]: https://github.com/tuna-os/ccleft/pull/178
 [#182]: https://github.com/tuna-os/ccleft/pull/182
 [#200]: https://github.com/tuna-os/ccleft/issues/200
+[#213]: https://github.com/tuna-os/ccleft/issues/213

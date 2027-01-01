@@ -34,6 +34,18 @@ func TestDetectEnvDoesNotUseGitHubTokens(t *testing.T) {
 	}
 }
 
+func TestDetectEnvGeminiAPIKeys(t *testing.T) {
+	for _, k := range []string{"GEMINI_API_KEY", "GOOGLE_API_KEY"} {
+		got := DetectEnv(map[string]string{k: "x"})
+		if len(got) != 1 || got[0].Provider != Gemini {
+			t.Fatalf("%s: DetectEnv = %+v, want the gemini source", k, got)
+		}
+		if r := (&Prober{}).Probe(t.Context(), got[0]); r.State != StateUnsupported || r.Cause != "api_key_login" {
+			t.Fatalf("%s: probe = %s/%s", k, r.State, r.Cause)
+		}
+	}
+}
+
 // Every registered provider declares its credential location, and every
 // declared env-detect key is also a credential key.
 func TestCredentialSpecsCoverRegisteredProviders(t *testing.T) {
