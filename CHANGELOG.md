@@ -51,8 +51,8 @@ commit through [221acee].
 
 ### Fixed
 
-- A `Client.Get` whose context is cancelled no longer puts the account into
-  backoff or hands the cancelled result to other callers. ([#200])
+- A `Client.Get` whose context is cancelled or past its deadline no longer
+  puts the account into backoff or hands that result to other callers. ([#200])
 - Homes that share one `agy` login are recognized as one account. ([#3])
 - Copilot uses the precise remaining quota instead of the rounded one. ([#3])
 - `ccleft probe` prints causes and messages below the table instead of

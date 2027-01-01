@@ -2,7 +2,6 @@ package ccleft
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math/rand/v2"
 	"sort"
@@ -27,7 +26,7 @@ var DefaultMinInterval = map[Provider]time.Duration{
 //   - per-account keying: sources are keyed by (provider, account
 //     fingerprint), so N homes sharing one account make ONE upstream call;
 //   - single-flight: concurrent Get calls for one account share one call
-//     (if its caller cancels, the others probe again);
+//     (if its caller cancels or its deadline expires, the others probe again);
 //   - per-account rate limiting: at most one upstream call per MinInterval
 //     (less a 5%, ≤30 s tolerance for scheduling jitter);
 //   - Retry-After + exponential backoff on 429 / network / 5xx;
@@ -121,8 +120,8 @@ type call struct {
 	done chan struct{}
 	r    Reading
 	cred string
-	// abandoned marks a probe that failed because its caller cancelled: the
-	// result is that caller's alone, so waiters probe again.
+	// abandoned marks a probe that failed because its caller cancelled or ran
+	// out of time: the result is that caller's alone, so waiters probe again.
 	abandoned bool
 }
 
@@ -235,7 +234,7 @@ func (c *Client) Get(ctx context.Context, src Source) Reading {
 		} else if !refusedOther(inflight.r, inflight.cred, cred) {
 			return cloneReading(inflight.r)
 		}
-		// The other caller cancelled, or the provider refused that home's
+		// The other caller gave up, or the provider refused that home's
 		// credential and not this one: go round again and measure.
 		c.mu.Lock()
 	}
@@ -262,7 +261,7 @@ func (c *Client) Get(ctx context.Context, src Source) Reading {
 		}
 	}
 	var out Reading
-	if r.State == StateError && errors.Is(ctx.Err(), context.Canceled) {
+	if r.State == StateError && ctx.Err() != nil {
 		// The caller gave up, which says nothing about the account: no
 		// failure count, no backoff, nothing cached.
 		cl.abandoned = true
