@@ -536,3 +536,28 @@ func TestWaiterRetriesWhenInFlightCallerCancels(t *testing.T) {
 		t.Fatalf("waiter got %s/%s stale=%v, want its own ok measurement", r.State, r.Cause, r.Stale)
 	}
 }
+
+// A caller's deadline running out is that caller giving up, the same as a
+// cancellation: no failure count, no backoff, and the next caller is measured.
+func TestExpiredDeadlineGetIsNotRecordedAgainstTheAccount(t *testing.T) {
+	usage := fixture(t, "claude_usage.json")
+	var first atomic.Bool
+	u := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		if first.CompareAndSwap(false, true) {
+			<-r.Context().Done()
+			return
+		}
+		serveJSON(200, usage)(w, r)
+	})
+	c := NewClient(testProber(Claude, u, nil))
+	src := Source{Provider: Claude, Home: claudeHome(t, "a")}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	if r := c.Get(ctx, src); r.State != StateError || r.RetryAt != nil {
+		t.Fatalf("expired: got %s/%s RetryAt=%v, want an error with no backoff", r.State, r.Cause, r.RetryAt)
+	}
+	if r := c.Get(context.Background(), src); r.State != StateOK || r.Stale || u.calls.Load() != 2 {
+		t.Fatalf("after deadline: got %s/%s stale=%v calls=%d, want ok from upstream", r.State, r.Cause, r.Stale, u.calls.Load())
+	}
+}
