@@ -285,7 +285,7 @@ func (c *Client) Get(ctx context.Context, src Source) Reading {
 	if c.OnUpstream != nil {
 		lr := cloneReading(r)
 		if out.RetryAt != nil {
-			lr.RetryAt = out.RetryAt // the effective next attempt, after backoff
+			lr.RetryAt = clonePtr(out.RetryAt) // the effective next attempt, after backoff
 		}
 		c.OnUpstream(src, lr, took)
 	}
@@ -342,17 +342,29 @@ func (c *Client) staleOr(e *entry, failed Reading) Reading {
 	s.Stale = true
 	s.Cause = failed.Cause
 	s.Message = fmt.Sprintf("serving last-good reading from %s: %s", e.lastGood.FetchedAt.Format(time.RFC3339), failed.Message)
-	s.RetryAt = failed.RetryAt
+	s.RetryAt = clonePtr(failed.RetryAt)
 	s.err = failed.err
 	s.transient = true
 	return s
 }
 
+// cloneReading returns a deep copy of r, so that a caller who edits what it
+// was given cannot change the cached reading.
 func cloneReading(r Reading) Reading {
 	r.Windows = append([]Window(nil), r.Windows...)
 	if r.Windows == nil {
 		r.Windows = []Window{}
 	}
+	for i := range r.Windows {
+		w := &r.Windows[i]
+		w.Used = clonePtr(w.Used)
+		w.Limit = clonePtr(w.Limit)
+		w.Remaining = clonePtr(w.Remaining)
+		w.UsedPct = clonePtr(w.UsedPct)
+		w.RemainingPct = clonePtr(w.RemainingPct)
+		w.ResetsAt = clonePtr(w.ResetsAt)
+	}
+	r.RetryAt = clonePtr(r.RetryAt)
 	r.Homes = append([]string(nil), r.Homes...)
 	r.Agents = append([]string(nil), r.Agents...)
 	if len(r.Agents) == 0 {
@@ -450,6 +462,15 @@ func mergeRank(r Reading) int {
 		return 1
 	}
 	return 0
+}
+
+// clonePtr returns a pointer to a copy of *p, or nil.
+func clonePtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
 }
 
 func contains(ss []string, s string) bool {

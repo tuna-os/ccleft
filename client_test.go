@@ -537,6 +537,82 @@ func TestWaiterRetriesWhenInFlightCallerCancels(t *testing.T) {
 	}
 }
 
+func TestReturnedReadingsDoNotAliasCache(t *testing.T) {
+	var down atomic.Bool
+	u := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() {
+			serveJSON(503, []byte(`down`))(w, r)
+			return
+		}
+		serveJSON(200, fixture(t, "kiro_usage.json"))(w, r)
+	})
+	clk := &clock{t: testNow}
+	c := &Client{Prober: testProber(Kiro, u, clk)}
+	c.OnUpstream = func(_ Source, r Reading, _ time.Duration) {
+		if r.RetryAt != nil {
+			*r.RetryAt = time.Time{}
+		}
+	}
+	src := Source{Provider: Kiro, Credentials: "ksk_x"}
+
+	snapshot := func(r Reading) string {
+		t.Helper()
+		b, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	// mutate overwrites every value reachable through a pointer field.
+	mutate := func(r Reading) {
+		for _, w := range r.Windows {
+			for _, f := range []*float64{w.Used, w.Limit, w.Remaining, w.UsedPct, w.RemainingPct} {
+				if f != nil {
+					*f = -1
+				}
+			}
+			if w.ResetsAt != nil {
+				*w.ResetsAt = time.Time{}
+			}
+		}
+		if r.RetryAt != nil {
+			*r.RetryAt = time.Time{}
+		}
+	}
+
+	first := c.Get(context.Background(), src)
+	w := findWindow(t, first, "plan")
+	if w.Used == nil || w.Limit == nil || w.Remaining == nil || w.UsedPct == nil || w.RemainingPct == nil || w.ResetsAt == nil {
+		t.Fatalf("fixture must set every pointer field: %+v", w)
+	}
+	want := snapshot(first)
+	mutate(first)
+	cached := c.Get(context.Background(), src)
+	if got := snapshot(cached); got != want {
+		t.Fatalf("cached reading changed:\n got %s\nwant %s", got, want)
+	}
+	mutate(cached)
+
+	down.Store(true)
+	clk.Advance(time.Hour)
+	stale := c.Get(context.Background(), src) // fresh failure
+	if !stale.Stale || stale.RetryAt == nil {
+		t.Fatalf("want stale with RetryAt: %+v", stale)
+	}
+	if !stale.RetryAt.After(clk.Now()) {
+		t.Fatalf("OnUpstream changed the returned RetryAt: %v", stale.RetryAt)
+	}
+	want = snapshot(stale)
+	mutate(stale)
+	for i := 0; i < 2; i++ { // served from the last-good cache
+		again := c.Get(context.Background(), src)
+		if got := snapshot(again); got != want {
+			t.Fatalf("stale reading changed:\n got %s\nwant %s", got, want)
+		}
+		mutate(again)
+	}
+}
+
 // A caller's deadline running out is that caller giving up, the same as a
 // cancellation: no failure count, no backoff, and the next caller is measured.
 func TestExpiredDeadlineGetIsNotRecordedAgainstTheAccount(t *testing.T) {
